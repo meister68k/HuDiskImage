@@ -1,0 +1,6 @@
+build/*
+tmp/*
+third_party/*
+private/*
+private_sample/*
+

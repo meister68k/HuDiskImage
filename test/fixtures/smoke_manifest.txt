@@ -1,0 +1,24 @@
+# HuDiskImage smoke-test manifest
+#
+# Columns are tab-separated: path <TAB> size <TAB> flag
+#
+#   required         always present on the image
+#   optional_zero    0-byte file, created manually
+#   optional_ro      read-only attribute, created manually
+#   optional_deleted created then deleted on the image (must NOT be listed)
+#
+# The XDF itself is not committed. Create it on real hardware/emulator and set
+# HUDISK_SMOKE_XDF to its path. See test/smoke_test.rb.
+README.TXT	20	required
+ONE.BIN	1	required
+SEC1.BIN	1024	required
+SEC1P.BIN	1025	required
+MULTI.BIN	5000	required
+LongFileName18Char.TXT	32	required
+日本語.TXT	24	required
+MixedCase.txt	16	required
+SUB1/INSIDE.TXT	40	required
+SUB1/DEEP/DEEP.BIN	2048	required
+EMPTY.DAT	0	optional_zero
+READONLY.TXT	12	optional_ro
+DELETED.TXT	16	optional_deleted
