@@ -7,7 +7,8 @@ require "digest"
 require_relative "xdf_builder"
 
 ROOT = File.expand_path("..", __dir__)
-TOOL = File.join(ROOT, "ruby", "HuDiskImage.rb")
+EXTERNAL_TOOL = ENV["HUDISK_BIN"]
+TOOL = EXTERNAL_TOOL || File.join(ROOT, "ruby", "HuDiskImage.rb")
 SECTOR = XdfBuilder::SECTOR_SIZE
 
 $checks = 0
@@ -27,7 +28,11 @@ rescue => e
 end
 
 def run_raw(*args)
-  Open3.capture3(RbConfig.ruby, TOOL, *args)
+  if EXTERNAL_TOOL
+    Open3.capture3(TOOL, *args)
+  else
+    Open3.capture3(RbConfig.ruby, TOOL, *args)
+  end
 end
 
 def run(image, *args)

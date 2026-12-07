@@ -1,0 +1,164 @@
+#include "directory.hpp"
+
+#include <array>
+#include <vector>
+
+#include "disk_image.hpp"
+#include "error.hpp"
+#include "fat12.hpp"
+#include "fat_time.hpp"
+#include "layout.hpp"
+
+namespace hudisk {
+
+Directory::Directory(DiskImage& disk, Fat12& fat, const NameCodec& codec)
+    : disk_(disk), fat_(fat), codec_(codec) {}
+
+u32 Directory::cluster_offset(u16 cluster) {
+  return (layout::DATA_START + static_cast<u32>(cluster) - 2) * layout::SECTOR_SIZE;
+}
+
+std::vector<u32> Directory::slot_offsets(u16 dir_cluster) const {
+  std::vector<u32> offsets;
+  if (dir_cluster == 0) {
+    offsets.reserve(layout::ROOT_ENTRIES);
+    for (u32 index = 0; index < layout::ROOT_ENTRIES; ++index) {
+      offsets.push_back(layout::ROOT_START * layout::SECTOR_SIZE +
+                        index * layout::ENTRY_SIZE);
+    }
+    return offsets;
+  }
+
+  const u32 entries_per_cluster = layout::SECTOR_SIZE / layout::ENTRY_SIZE;
+  std::vector<bool> seen(static_cast<usize>(layout::MAX_CLUSTER) + 1, false);
+  u16 cluster = dir_cluster;
+  while (fat_.valid(cluster) && !seen[cluster]) {
+    seen[cluster] = true;
+    const u32 base = cluster_offset(cluster);
+    for (u32 index = 0; index < entries_per_cluster; ++index) {
+      offsets.push_back(base + index * layout::ENTRY_SIZE);
+    }
+    const u16 next_cluster = fat_.read(cluster);
+    if (next_cluster < layout::FIRST_CLUSTER || next_cluster > layout::FAT_CHAIN_MAX) {
+      break;
+    }
+    cluster = next_cluster;
+  }
+  return offsets;
+}
+
+DirEntry Directory::decode(u32 offset, std::span<const u8> raw) const {
+  const EntryInfo info = codec_.decode(raw);
+  DirEntry entry;
+  entry.offset = offset;
+  entry.name = info.name;
+  entry.attr = info.attr;
+  entry.cluster = info.cluster;
+  entry.size = info.size;
+  return entry;
+}
+
+std::vector<DirEntry> Directory::entries(u16 dir_cluster) const {
+  std::vector<DirEntry> result;
+  for (u32 offset : slot_offsets(dir_cluster)) {
+    const u8 first = disk_.byte(offset);
+    if (first == 0) {
+      break;
+    }
+    if (first == 0xE5) {
+      continue;
+    }
+    result.push_back(decode(offset, disk_.bytes(offset, layout::ENTRY_SIZE)));
+  }
+  return result;
+}
+
+std::optional<DirEntry> Directory::find(u16 dir_cluster,
+                                        const std::string& name) const {
+  const std::string target = codec_.to_cp932(name);
+  std::vector<DirEntry> matches;
+  for (u32 offset : slot_offsets(dir_cluster)) {
+    const u8 first = disk_.byte(offset);
+    if (first == 0) {
+      break;
+    }
+    if (first == 0xE5) {
+      continue;
+    }
+    const DirEntry entry = decode(offset, disk_.bytes(offset, layout::ENTRY_SIZE));
+    if (!codec_.match(entry.name, target)) {
+      continue;
+    }
+    matches.push_back(entry);
+    if (!codec_.msdos()) {
+      break;
+    }
+  }
+
+  if (matches.empty()) {
+    return std::nullopt;
+  }
+  if (matches.size() > 1) {
+    throw Error("ambiguous filename: " + name);
+  }
+  return matches.front();
+}
+
+u32 Directory::add(u16 dir_cluster, const NameStruct& structure, u8 attr,
+                   u16 cluster, u32 size) {
+  for (u32 offset : slot_offsets(dir_cluster)) {
+    const u8 first = disk_.byte(offset);
+    if (first == 0 || first == 0xE5) {
+      const auto entry = codec_.build_entry(structure, attr, cluster, size);
+      disk_.write_bytes(offset, std::span<const u8>(entry));
+      return offset;
+    }
+  }
+
+  if (dir_cluster == 0) {
+    throw Error("no space in root directory");
+  }
+
+  const u16 new_cluster = fat_.alloc(1).front();
+  const u32 base = cluster_offset(new_cluster);
+  disk_.fill(base, layout::SECTOR_SIZE, 0);
+  const u16 previous = fat_.last(dir_cluster);
+  fat_.write(previous, new_cluster);
+  fat_.write(new_cluster, layout::FAT_END);
+
+  const auto entry = codec_.build_entry(structure, attr, cluster, size);
+  disk_.write_bytes(base, std::span<const u8>(entry));
+  return base;
+}
+
+void Directory::update(u32 offset, u16 cluster, u32 size) {
+  const FatTimestamp timestamp = fat_time_encode_now();
+  disk_.set_u16(offset + 22, timestamp.time);
+  disk_.set_u16(offset + 24, timestamp.date);
+  disk_.set_u16(offset + 26, cluster);
+  disk_.set_u32(offset + 28, size);
+}
+
+void Directory::mark_deleted(u32 offset) {
+  disk_.set_byte(offset, 0xE5);
+}
+
+bool Directory::empty(u16 dir_cluster) const {
+  for (u32 offset : slot_offsets(dir_cluster)) {
+    const u8 first = disk_.byte(offset);
+    if (first == 0) {
+      break;
+    }
+    if (first == 0xE5) {
+      continue;
+    }
+    const DirEntry entry = decode(offset, disk_.bytes(offset, layout::ENTRY_SIZE));
+    if (entry.name == "." || entry.name == "..") {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+}  // namespace hudisk

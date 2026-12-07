@@ -7,7 +7,8 @@ require "rbconfig"
 require "digest"
 
 ROOT     = File.expand_path("..", __dir__)
-TOOL     = File.join(ROOT, "ruby", "HuDiskImage.rb")
+EXTERNAL_TOOL = ENV["HUDISK_BIN"]
+TOOL     = EXTERNAL_TOOL || File.join(ROOT, "ruby", "HuDiskImage.rb")
 FIXTURES = File.join(__dir__, "fixtures")
 INPUT    = File.join(FIXTURES, "smoke_input")
 MANIFEST = File.join(FIXTURES, "smoke_manifest.txt")
@@ -36,11 +37,19 @@ def cp932(str)
 end
 
 def run_tool(image, *args)
-  Open3.capture3(RbConfig.ruby, TOOL, image, *args)
+  if EXTERNAL_TOOL
+    Open3.capture3(TOOL, image, *args)
+  else
+    Open3.capture3(RbConfig.ruby, TOOL, image, *args)
+  end
 end
 
 def run_tool_msdos(image, *args)
-  Open3.capture3(RbConfig.ruby, TOOL, "--msdos", image, *args)
+  if EXTERNAL_TOOL
+    Open3.capture3(TOOL, "--msdos", image, *args)
+  else
+    Open3.capture3(RbConfig.ruby, TOOL, "--msdos", image, *args)
+  end
 end
 
 def parse_entries(text)
