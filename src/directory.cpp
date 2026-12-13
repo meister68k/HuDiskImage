@@ -11,35 +11,43 @@
 
 namespace hudisk {
 
-Directory::Directory(DiskImage& disk, Fat12& fat, const NameCodec& codec)
-    : disk_(disk), fat_(fat), codec_(codec) {}
+Directory::Directory(DiskImage& disk, Fat12& fat, const NameCodec& codec,
+                     VolumeLayout volume)
+    : disk_(disk), fat_(fat), codec_(codec), volume_(volume) {}
 
 u32 Directory::cluster_offset(u16 cluster) {
   return (layout::DATA_START + static_cast<u32>(cluster) - 2) * layout::SECTOR_SIZE;
 }
 
+u32 Directory::volume_cluster_offset(u16 cluster) const {
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  return volume_.partition_offset + volume_.data_sector * volume_.sector_size +
+         (static_cast<u32>(cluster) - 2) * cluster_size;
+}
+
 std::vector<u32> Directory::slot_offsets(u16 dir_cluster) const {
   std::vector<u32> offsets;
   if (dir_cluster == 0) {
-    offsets.reserve(layout::ROOT_ENTRIES);
-    for (u32 index = 0; index < layout::ROOT_ENTRIES; ++index) {
-      offsets.push_back(layout::ROOT_START * layout::SECTOR_SIZE +
+    offsets.reserve(volume_.root_entries);
+    for (u32 index = 0; index < volume_.root_entries; ++index) {
+      offsets.push_back(volume_.partition_offset + volume_.root_sector * volume_.sector_size +
                         index * layout::ENTRY_SIZE);
     }
     return offsets;
   }
 
-  const u32 entries_per_cluster = layout::SECTOR_SIZE / layout::ENTRY_SIZE;
-  std::vector<bool> seen(static_cast<usize>(layout::MAX_CLUSTER) + 1, false);
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  const u32 entries_per_cluster = cluster_size / layout::ENTRY_SIZE;
+  std::vector<bool> seen(static_cast<usize>(volume_.max_cluster) + 1, false);
   u16 cluster = dir_cluster;
   while (fat_.valid(cluster) && !seen[cluster]) {
     seen[cluster] = true;
-    const u32 base = cluster_offset(cluster);
+    const u32 base = volume_cluster_offset(cluster);
     for (u32 index = 0; index < entries_per_cluster; ++index) {
       offsets.push_back(base + index * layout::ENTRY_SIZE);
     }
     const u16 next_cluster = fat_.read(cluster);
-    if (next_cluster < layout::FIRST_CLUSTER || next_cluster > layout::FAT_CHAIN_MAX) {
+    if (!fat_.continues(next_cluster)) {
       break;
     }
     cluster = next_cluster;
@@ -119,13 +127,12 @@ u32 Directory::add(u16 dir_cluster, const NameStruct& structure, u8 attr,
     throw Error("no space in root directory");
   }
 
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
   const u16 new_cluster = fat_.alloc(1).front();
-  const u32 base = cluster_offset(new_cluster);
-  disk_.fill(base, layout::SECTOR_SIZE, 0);
+  const u32 base = volume_cluster_offset(new_cluster);
+  disk_.fill(base, cluster_size, 0);
   const u16 previous = fat_.last(dir_cluster);
   fat_.write(previous, new_cluster);
-  fat_.write(new_cluster, layout::FAT_END);
-
   const auto entry = codec_.build_entry(structure, attr, cluster, size);
   disk_.write_bytes(base, std::span<const u8>(entry));
   return base;

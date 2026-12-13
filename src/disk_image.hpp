@@ -11,7 +11,9 @@ namespace hudisk {
 
 class DiskImage {
  public:
-  explicit DiskImage(const std::string& path_utf8);
+  explicit DiskImage(const std::string& path_utf8, bool variable_size = false);
+
+  usize size() const { return data_.size(); }
 
   std::span<const u8> bytes(u32 offset, u32 length) const;
   u8 byte(u32 offset) const;

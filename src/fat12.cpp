@@ -1,35 +1,50 @@
 #include "fat12.hpp"
 
-#include <vector>
+#include <initializer_list>
 
 #include "disk_image.hpp"
 #include "error.hpp"
-#include "layout.hpp"
 
 namespace hudisk {
 
-Fat12::Fat12(DiskImage& disk) : disk_(disk) {}
+Fat12::Fat12(DiskImage& disk, VolumeLayout volume)
+    : disk_(disk), volume_(volume) {}
 
 u32 Fat12::fat_offset(u32 sector, u16 cluster) const {
-  return sector * layout::SECTOR_SIZE + cluster + cluster / 2;
+  const u32 base = volume_.partition_offset + sector * volume_.sector_size;
+  if (volume_.fat16) {
+    return base + static_cast<u32>(cluster) * 2;
+  }
+  return base + cluster + cluster / 2;
 }
 
 u16 Fat12::read(u16 cluster) const {
-  const u32 offset = fat_offset(layout::FAT1_START, cluster);
-  const u16 low = disk_.byte(offset);
-  const u16 high = disk_.byte(offset + 1);
-  if (cluster % 2 == 0) {
-    return static_cast<u16>((low | (high << 8)) & 0x0FFF);
+  const u32 offset = fat_offset(volume_.fat1_sector, cluster);
+  const u16 first = disk_.byte(offset);
+  const u16 second = disk_.byte(offset + 1);
+  if (volume_.fat16) {
+    return static_cast<u16>((first << 8) | second);
   }
-  return static_cast<u16>(((low >> 4) | (high << 4)) & 0x0FFF);
+  if (cluster % 2 == 0) {
+    return static_cast<u16>((first | (second << 8)) & 0x0FFF);
+  }
+  return static_cast<u16>(((first >> 4) | (second << 4)) & 0x0FFF);
 }
 
 void Fat12::write(u16 cluster, u16 value) {
-  const u32 sectors[2] = {layout::FAT1_START, layout::FAT2_START};
-  for (u32 sector : sectors) {
-    const u32 offset = fat_offset(sector, cluster);
-    u16 low = disk_.byte(offset);
-    u16 high = disk_.byte(offset + 1);
+  const u32 fat1 = fat_offset(volume_.fat1_sector, cluster);
+  const u32 fat2 = fat_offset(volume_.fat2_sector, cluster);
+  if (volume_.fat16) {
+    for (u32 offset : {fat1, fat2}) {
+      disk_.set_byte(offset, static_cast<u8>((value >> 8) & 0xFF));
+      disk_.set_byte(offset + 1, static_cast<u8>(value & 0xFF));
+    }
+    return;
+  }
+
+  for (u32 offset : {fat1, fat2}) {
+    const u16 low = disk_.byte(offset);
+    const u16 high = disk_.byte(offset + 1);
     u16 word = static_cast<u16>(low | (high << 8));
     if (cluster % 2 == 0) {
       word = static_cast<u16>((word & 0xF000) | (value & 0x0FFF));
@@ -42,15 +57,21 @@ void Fat12::write(u16 cluster, u16 value) {
 }
 
 bool Fat12::valid(u16 cluster) const {
-  return cluster >= layout::FIRST_CLUSTER && cluster <= layout::MAX_CLUSTER;
+  return cluster >= layout::FIRST_CLUSTER && cluster <= volume_.max_cluster;
 }
 
 bool Fat12::chain_end(u16 value) const {
-  return value >= layout::FAT_END_MIN;
+  return volume_.fat16 ? value >= layout::FAT16_END_MIN
+                       : value >= layout::FAT_END_MIN;
 }
 
 bool Fat12::continues(u16 value) const {
-  return value >= layout::FIRST_CLUSTER && value <= layout::FAT_CHAIN_MAX;
+  return value >= layout::FIRST_CLUSTER &&
+         value <= (volume_.fat16 ? layout::FAT16_CHAIN_MAX : layout::FAT_CHAIN_MAX);
+}
+
+u16 Fat12::end_value() const {
+  return volume_.fat16 ? layout::FAT16_END : layout::FAT_END;
 }
 
 std::vector<u16> Fat12::alloc(u32 count) {
@@ -59,7 +80,7 @@ std::vector<u16> Fat12::alloc(u32 count) {
   }
 
   std::vector<u16> free_clusters;
-  for (u32 cluster = layout::FIRST_CLUSTER; cluster <= layout::MAX_CLUSTER; ++cluster) {
+  for (u32 cluster = layout::FIRST_CLUSTER; cluster <= volume_.max_cluster; ++cluster) {
     if (read(static_cast<u16>(cluster)) == 0) {
       free_clusters.push_back(static_cast<u16>(cluster));
       if (free_clusters.size() == count) {
@@ -74,12 +95,12 @@ std::vector<u16> Fat12::alloc(u32 count) {
   for (usize index = 0; index + 1 < free_clusters.size(); ++index) {
     write(free_clusters[index], free_clusters[index + 1]);
   }
-  write(free_clusters.back(), layout::FAT_END);
+  write(free_clusters.back(), end_value());
   return free_clusters;
 }
 
 void Fat12::free_chain(u16 start_cluster) {
-  std::vector<bool> seen(static_cast<usize>(layout::MAX_CLUSTER) + 1, false);
+  std::vector<bool> seen(static_cast<usize>(volume_.max_cluster) + 1, false);
   u16 cluster = start_cluster;
   while (valid(cluster) && !seen[cluster]) {
     seen[cluster] = true;
@@ -94,7 +115,7 @@ void Fat12::free_chain(u16 start_cluster) {
 
 std::vector<u16> Fat12::chain(u16 start_cluster, std::optional<u32> limit) const {
   std::vector<u16> result;
-  std::vector<bool> seen(static_cast<usize>(layout::MAX_CLUSTER) + 1, false);
+  std::vector<bool> seen(static_cast<usize>(volume_.max_cluster) + 1, false);
   u16 cluster = start_cluster;
 
   while (valid(cluster)) {
@@ -108,6 +129,9 @@ std::vector<u16> Fat12::chain(u16 start_cluster, std::optional<u32> limit) const
     }
     const u16 next_cluster = read(cluster);
     if (!continues(next_cluster)) {
+      if (!chain_end(next_cluster)) {
+        throw Error("invalid FAT chain");
+      }
       break;
     }
     cluster = next_cluster;
@@ -116,29 +140,40 @@ std::vector<u16> Fat12::chain(u16 start_cluster, std::optional<u32> limit) const
   if (limit && result.size() < *limit) {
     throw Error("invalid FAT chain");
   }
+  if (!limit && result.empty()) {
+    throw Error("invalid FAT chain");
+  }
   return result;
 }
 
 u16 Fat12::last(u16 start_cluster) const {
-  std::vector<bool> seen(static_cast<usize>(layout::MAX_CLUSTER) + 1, false);
+  std::vector<bool> seen(static_cast<usize>(volume_.max_cluster) + 1, false);
   u16 cluster = start_cluster;
   for (;;) {
-    if (seen[cluster]) {
+    if (!valid(cluster) || seen[cluster]) {
       throw Error("invalid FAT chain");
     }
     seen[cluster] = true;
     const u16 next_cluster = read(cluster);
-    if (!continues(next_cluster)) {
-      return cluster;
+    if (continues(next_cluster)) {
+      cluster = next_cluster;
+      continue;
     }
-    cluster = next_cluster;
+    if (!chain_end(next_cluster)) {
+      throw Error("invalid FAT chain");
+    }
+    return cluster;
   }
 }
 
 void Fat12::sync() {
-  const u32 size = layout::FAT_SECTORS * layout::SECTOR_SIZE;
-  disk_.copy(layout::FAT1_START * layout::SECTOR_SIZE,
-             layout::FAT2_START * layout::SECTOR_SIZE, size);
+  if (volume_.fat2_sector == volume_.fat1_sector) {
+    return;
+  }
+  const u32 size = volume_.fat_sectors * volume_.sector_size;
+  disk_.copy(volume_.partition_offset + volume_.fat1_sector * volume_.sector_size,
+             volume_.partition_offset + volume_.fat2_sector * volume_.sector_size,
+             size);
 }
 
 }  // namespace hudisk

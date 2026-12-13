@@ -1,7 +1,9 @@
 #include "cli.hpp"
 
+#include <charconv>
 #include <exception>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,8 @@
 #include "error.hpp"
 #include "fat12.hpp"
 #include "file_system.hpp"
+#include "hdd_image.hpp"
+#include "layout.hpp"
 #include "name_codec.hpp"
 
 namespace hudisk::cli {
@@ -18,7 +22,7 @@ namespace hudisk::cli {
 namespace {
 
 constexpr const char* USAGE =
-    "usage: HuDiskImage [--msdos] IMAGE COMMAND [ARGS...]";
+    "usage: HuDiskImage [--msdos] [--partition N] IMAGE COMMAND [ARGS...]";
 
 }  // namespace
 
@@ -26,12 +30,26 @@ int run(const std::vector<std::string>& arguments) {
   try {
     std::vector<std::string> args = arguments;
     bool msdos = false;
+    std::optional<u32> partition;
 
-    if (!args.empty() && args.front() == "--msdos") {
-      msdos = true;
+    while (!args.empty() && args.front().rfind("--", 0) == 0) {
+      const std::string option = args.front();
       args.erase(args.begin());
-    } else if (!args.empty() && args.front().rfind("--", 0) == 0) {
-      throw UsageError();
+      if (option == "--msdos" && !msdos) {
+        msdos = true;
+      } else if (option == "--partition" && !partition && !args.empty()) {
+        u32 number = 0;
+        const std::string& value = args.front();
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+            number == 0 || number > layout::HDD_PARTITION_COUNT) {
+          throw UsageError();
+        }
+        partition = number;
+        args.erase(args.begin());
+      } else {
+        throw UsageError();
+      }
     }
 
     if (args.size() < 2) {
@@ -42,11 +60,20 @@ int run(const std::vector<std::string>& arguments) {
     const std::string command = args[1];
     const std::vector<std::string> command_args(args.begin() + 2, args.end());
 
-    DiskImage disk(image);
-    Fat12 fat(disk);
+    DiskImage disk(image, partition.has_value());
+    VolumeLayout volume;
+    if (partition) {
+      volume = hdd_volume(disk, *partition);
+    } else {
+      if (disk.size() != layout::IMAGE_SIZE) {
+        throw Error("invalid image size: " + std::to_string(disk.size()));
+      }
+      volume = layout::floppy_volume();
+    }
+    Fat12 fat(disk, volume);
     NameCodec codec(msdos ? Mode::MsDos : Mode::Human68k);
-    Directory directory(disk, fat, codec);
-    FileSystem file_system(disk, fat, directory, codec);
+    Directory directory(disk, fat, codec, volume);
+    FileSystem file_system(disk, fat, directory, codec, volume);
     commands::Runner runner(file_system);
     runner.run(command, command_args);
     return 0;

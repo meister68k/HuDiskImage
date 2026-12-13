@@ -1,14 +1,14 @@
-# HuDiskImage.rb 仕様書
+# HuDiskImage 仕様書
 
 ## 1. 概要
 
-`HuDiskImage.rb` は、Human68k 用フロッピーディスクイメージ（XDF形式）を操作する busybox 風のツールである。
+`HuDiskImage` は、Human68k 用フロッピーディスクイメージ（XDF形式）および SASI HDD イメージ内の Human68k FAT16 パーティションを操作する busybox 風のツールである。
 
-1つの Ruby スクリプトが複数のコマンドを持ち、最初の引数でイメージ、2番目の引数でコマンド名を指定する。
+複数のコマンドを持ち、イメージとコマンド名を指定して操作する。
 
 標準 Ruby のみで動作し、外部ライブラリには依存しない。
 
-対応するイメージは、無圧縮のベタイメージである `.xdf` のみとする。
+対応するイメージは、無圧縮の raw ベタイメージとする。FD は XDF、HDD は Human68k のパーティションテーブルを持つ SASI HDD イメージとする。
 
 通常モードでは Human68k 固有の18.3形式を扱う。`--msdos` オプションを指定した場合は、ファイル名を8.3形式に制限し、MS-DOS 互換のディレクトリエントリを生成する。
 
@@ -23,7 +23,7 @@
 ## 2. 使い方
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE COMMAND [ARGS...]
+HuDiskImage [--msdos] [--partition N] IMAGE COMMAND [ARGS...]
 ```
 
 ### 2.1 オプション
@@ -31,8 +31,9 @@ ruby HuDiskImage.rb [--msdos] IMAGE COMMAND [ARGS...]
 | オプション | 内容 |
 |---|---|
 | `--msdos` | MS-DOS 互換モードを有効にする |
+| `--partition N` | HDD イメージ内のパーティション番号 N (1～15) を選択する。指定時は HDD として扱う |
 
-`--msdos` はコマンドより前に指定する。
+オプションは IMAGE より前に指定する。`--partition` は HDD 操作時に必須とする。省略時は FD イメージとして扱い、従来の固定 XDF レイアウトを使用する。
 
 省略時は Human68k モードとする。
 
@@ -47,9 +48,9 @@ ruby HuDiskImage.rb [--msdos] IMAGE COMMAND [ARGS...]
 | 大文字・小文字 | 入力を保持 | ASCII小文字を大文字に変換 |
 | 拡張ファイル名領域 | 使用する | 使用しない |
 | ディレクトリエントリ | Human68k形式 | MS-DOS互換形式 |
-| FAT | FAT12 | FAT12 |
+| FAT | FD: FAT12 / HDD: FAT16 | FD: FAT12 / HDD: FAT16 |
 
-両モードとも同じ XDF イメージを操作する。
+両モードとも同じイメージを操作する。HDD では Human68k の FAT16 パーティションを対象とする。
 
 MS-DOS モードはファイル名とディレクトリエントリの互換性を目的とするものであり、ディスクイメージ全体を MS-DOS 形式に変換するものではない。
 
@@ -57,15 +58,16 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 
 | コマンド | 書式 | 内容 |
 |---|---|---|
-| `ls` | `ruby HuDiskImage.rb [--msdos] IMAGE ls [DIR]` | DIR のエントリを一覧表示する |
-| `put` | `ruby HuDiskImage.rb [--msdos] IMAGE put FILE [IMAGE_PATH]` | ホストのファイルをイメージに書き込む |
-| `get` | `ruby HuDiskImage.rb [--msdos] IMAGE get PATH [DEST]` | イメージのファイルをホストに書き出す |
-| `cat` | `ruby HuDiskImage.rb [--msdos] IMAGE cat PATH...` | イメージのファイルを標準出力に連結して出力する |
-| `mkdir` | `ruby HuDiskImage.rb [--msdos] IMAGE mkdir DIR...` | ディレクトリを作成する |
-| `rmdir` | `ruby HuDiskImage.rb [--msdos] IMAGE rmdir DIR...` | 空のディレクトリを削除する |
-| `rm` | `ruby HuDiskImage.rb [--msdos] IMAGE rm PATH...` | 通常ファイルを削除する |
+| `ls` | `HuDiskImage [OPTIONS] IMAGE ls [DIR]` | DIR のエントリを一覧表示する |
+| `put` | `HuDiskImage [OPTIONS] IMAGE put FILE [IMAGE_PATH]` | ホストのファイルをイメージに書き込む |
+| `get` | `HuDiskImage [OPTIONS] IMAGE get PATH [DEST]` | イメージのファイルをホストに書き出す |
+| `cat` | `HuDiskImage [OPTIONS] IMAGE cat PATH...` | イメージのファイルを標準出力に連結して出力する |
+| `mkdir` | `HuDiskImage [OPTIONS] IMAGE mkdir DIR...` | ディレクトリを作成する |
+| `rmdir` | `HuDiskImage [OPTIONS] IMAGE rmdir DIR...` | 空のディレクトリを削除する |
+| `rm` | `HuDiskImage [OPTIONS] IMAGE rm PATH...` | 通常ファイルを削除する |
 
 - `IMAGE` は常にオプションの後に指定する。
+- HDD 操作では `--partition N` で対象パーティションを明示する。
 - `ls`、`get`、`cat` は読み取り専用で開く。
 - `put`、`mkdir`、`rmdir`、`rm` は書き込み可能で開く。
 
@@ -177,7 +179,7 @@ HuDiskImage: メッセージ
 
 ### 5.1 イメージ形式
 
-対象は標準的な X68000 2HD フロッピーディスクの XDF ベタイメージである。
+FD の対象は標準的な X68000 2HD フロッピーディスクの XDF ベタイメージである。HDD の対象は Human68k のパーティションテーブルを持つ raw SASI HDD イメージである。
 
 | 項目 | 値 |
 |---|---:|
@@ -195,7 +197,7 @@ HuDiskImage: メッセージ
 
 イメージの物理的なセクタ配置を変換する処理は行わない。
 
-### 5.2 イメージの検査
+### 5.2 FD イメージの検査
 
 イメージを開くときに、最低限次の項目を検査する。
 
@@ -218,7 +220,20 @@ BPB の有無や内容に依存せず、標準 XDF の固定レイアウトを�
 
 上記の構造と一致しないイメージはエラーとする。
 
-### 5.3 FAT の扱い
+### 5.3 HDD イメージの検査
+
+- HDD イメージは256バイトレコード単位の raw イメージとする。
+- イメージ容量は最大40MB相当とする。マニュアル記載の最大値は `0x27930` レコードであり、1レコード256バイトとして検査する。
+- パーティションテーブルはイメージのオフセット1024バイトにある256バイト領域を読む。
+- 先頭16バイトをディスク情報、続く15個の16バイト領域をパーティション情報として扱う。
+- `--partition N` で指定された番号 (1～15) のパーティションを選択する。未割り当て、無効、またはイメージ範囲外のパーティションはエラーとする。
+- 選択パーティション全体が HDD イメージの範囲内に収まることを検査する。
+- パーティション内の BPB と FAT 構造を検査し、Human68k FAT16 と認識できない場合はエラーとする。
+- パーティションのセクタ位置やサイズは HDD 全体の固定値から推定せず、パーティション情報と BPB から得る。
+
+`--partition` を指定しない場合、従来どおり固定レイアウトの XDF として扱う。
+
+### 5.4 FAT の扱い
 
 FAT12 を使用する。
 
@@ -233,7 +248,9 @@ FAT1を読み出しの正本とする。
 
 書き込み時は、FAT1の変更内容をFAT2にも反映し、両者を一致させる。
 
-### 5.4 ファイル内容
+HDD では FAT16 を使用する。FAT16 エントリは16ビットで、ディスク上のバイト順はビッグエンディアンとする。空き、予約、次クラスタ、終端値の解釈は Human68k の FAT16 形式に従う。FAT1を正本として読み出し、書き込み時は FAT2 も更新して両者を一致させる。
+
+### 5.5 ファイル内容
 
 - ファイル内容はすべてバイナリとして扱う。
 - 改行コード変換などの変換は行わない。
@@ -241,7 +258,7 @@ FAT1を読み出しの正本とする。
 - サイズ0のファイルはクラスタを割り当てない。
 - ファイルの読み出しでは、ファイルサイズ分だけを出力する。
 
-### 5.5 時刻
+### 5.6 時刻
 
 FAT の日時形式を使用する。
 
@@ -253,7 +270,7 @@ FAT の日時形式を使用する。
 ## 6. ls
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE ls [DIR]
+HuDiskImage [OPTIONS] IMAGE ls [DIR]
 ```
 
 `DIR` のエントリを一覧表示する。
@@ -294,7 +311,7 @@ Directory of /
 ## 7. put
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE put FILE [IMAGE_PATH]
+HuDiskImage [OPTIONS] IMAGE put FILE [IMAGE_PATH]
 ```
 
 ホスト側の通常ファイルをイメージに書き込む。
@@ -380,7 +397,7 @@ MS-DOS モードでは、既存ファイルの検索に大文字・小文字を�
 ## 8. get
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE get PATH [DEST]
+HuDiskImage [OPTIONS] IMAGE get PATH [DEST]
 ```
 
 イメージ上の通常ファイルをホスト側に書き出す。
@@ -403,7 +420,7 @@ ruby HuDiskImage.rb [--msdos] IMAGE get PATH [DEST]
 ## 9. cat
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE cat PATH...
+HuDiskImage [OPTIONS] IMAGE cat PATH...
 ```
 
 イメージ上の通常ファイルを、引数順に連結して標準出力へ書き出す。
@@ -418,7 +435,7 @@ ruby HuDiskImage.rb [--msdos] IMAGE cat PATH...
 ## 10. mkdir
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE mkdir DIR...
+HuDiskImage [OPTIONS] IMAGE mkdir DIR...
 ```
 
 新規ディレクトリを作成する。
@@ -455,7 +472,7 @@ ruby HuDiskImage.rb [--msdos] IMAGE mkdir DIR...
 ## 11. rmdir
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE rmdir DIR...
+HuDiskImage [OPTIONS] IMAGE rmdir DIR...
 ```
 
 空のディレクトリを削除する。
@@ -471,7 +488,7 @@ ruby HuDiskImage.rb [--msdos] IMAGE rmdir DIR...
 ## 12. rm
 
 ```sh
-ruby HuDiskImage.rb [--msdos] IMAGE rm PATH...
+HuDiskImage [OPTIONS] IMAGE rm PATH...
 ```
 
 通常ファイルを削除する。
@@ -556,8 +573,8 @@ offset = sector * 1024
 | 8 | 3 | 拡張子 |
 | 11 | 1 | 属性 |
 | 12 | 10 | Human68k 拡張ファイル名領域 |
-| 22 | 2 | 作成時刻 |
-| 24 | 2 | 作成日 |
+| 22 | 2 | 更新時刻 |
+| 24 | 2 | 更新日 |
 | 26 | 2 | 開始クラスタ |
 | 28 | 4 | ファイルサイズ |
 
@@ -578,12 +595,62 @@ MS-DOS モードではオフセット12～21をゼロで埋める。
 
 削除済みエントリは先頭バイト `0xE5`、未使用エントリは先頭バイト `0x00` で判定する。
 
+### 13.7 HDD 全体とパーティションテーブル
+
+HDD は256バイトレコード単位で管理する。マニュアルに記載された40MB HDDの最大レコード数は `0x27930` である (41,496,576 bytes)。本ツールはこの値を上限とし、イメージ全体のサイズはレコード数の範囲内で可変とする。
+
+パーティションテーブルはバイトオフセット1024から始まる256バイト領域にある。
+
+| テーブル内オフセット | サイズ | 内容 |
+|---|---:|---|
+| 0 | 16 | ディスク情報 |
+| 16 + (N - 1) × 16 | 16 | パーティション N (1～15) |
+
+ディスク情報先頭には `X68K` マークがあり、最大レコード数などがビッグエンディアンで格納される。パーティション情報は8バイトの領域名、1バイトのフラグ、3バイトの開始レコード番号、4バイトの領域レコード数からなる。開始レコード番号と領域レコード数はビッグエンディアンとする。
+
+指定パーティションが割り当て済みかつ有効であること、開始位置と長さがイメージ内に収まること、他の割り当て済みパーティションと重複しないことを検査する。未割り当て・無効・範囲外・重複のいずれかならエラーとする。
+
+### 13.8 HDD パーティション内の FAT16
+
+HDD パーティションの先頭から BPB を読み、BPB の値から各領域の位置を算出する。パーティション全体のレコード数や固定の10MBレイアウトから FAT やルートの位置を決め打ちしない。
+
+Human68k の HDD は1024バイトセクタを使用する。5MB以上の形式では FAT エントリは2バイトであり、本ツールの最大容量40MBでは FAT16 を対象とする。FAT領域、ルートディレクトリ、データ領域の境界が選択パーティション内に収まることを検査する。
+
+BPB の複数バイト数値はビッグエンディアンとして読む。
+
+FAT16 エントリはビッグエンディアンで格納する。
+
+| 値 | 意味 |
+|---|---|
+| `0x0000` | 未使用 |
+| `0x0002`～`0xFFF6` | 次クラスタ番号 |
+| `0xFFF7` | 不良クラスタ |
+| `0xFFFF` | チェーン終端 |
+
+予約値、不良クラスタ、範囲外クラスタを通常の次クラスタとして辿ってはならない。
+
+HDD の FAT1/FAT2 は FD と同じ規則で扱う。読み出し時は FAT1 を正本とし、書き込み時は FAT1 の変更を FAT2 にも反映して一致させる。
+
+### 13.9 HDD ルートディレクトリとクラスタ
+
+HDD のルートディレクトリは BPB で指定された固定領域とし、最大512エントリとする。各エントリは32バイトで、サブディレクトリはデータ領域に配置し FAT チェーンで管理する。
+
+クラスタサイズは BPB のセクタ/クラスタ数と1024バイトのセクタサイズから求める。クラスタ番号2を最初のデータクラスタとし、クラスタからイメージ内のバイト位置への変換は、選択パーティションの開始位置と BPB のデータ領域位置を基準にする。
+
+### 13.10 HDD ディレクトリエントリ
+
+HDD のディレクトリエントリは32バイトで、ファイル名、拡張子、属性、Human68k 拡張ファイル名領域、更新日時、開始クラスタ、ファイルサイズを格納する。構造と Human68k 18.3名の解釈は FD と共通とする。
+
+ディレクトリエントリの数値フィールドはリトルエンディアンとする。FAT16 のエントリはビッグエンディアンであるため、読み書き時に同じバイト順として扱わない。
+
 ## 14. 制限事項
 
-- 無圧縮の標準 XDF ベタイメージのみ対応する。
+- 無圧縮の標準 XDF ベタイメージ、および Human68k パーティションテーブルを持つ raw SASI HDD イメージに対応する。
 - 標準2HD 1.2MB以外のディスク形式は対象外。
-- HDDイメージ、パーティション、他形式のフロッピーイメージは扱わない。
-- FAT12のみ対応する。
+- HDD イメージは40MB相当 (最大 `0x27930` 個の256バイトレコード) 以下に限る。
+- HDD では指定された単一パーティション内の Human68k FAT16 のみを扱う。
+- FAT32、SCSI HDD、パーティションテーブルを持たない HDD イメージには対応しない。
+- FD では FAT12、HDD では FAT16 を扱う。
 - Human68k モードは18.3形式に対応する。
 - MS-DOS モードは8.3形式に対応する。
 - MS-DOS モードの新規作成では ASCII 小文字を大文字に正規化する。
@@ -592,7 +659,7 @@ MS-DOS モードではオフセット12～21をゼロで埋める。
 - シンボリックリンク、ハードリンクには対応しない。
 - ファイル名のワイルドカード指定には対応しない。
 - ディスクのフォーマットや修復は行わない。
-- FAT2は読み出し時の正本として扱わない。
+- FAT2は読み出し時の正本として扱わない。書き込み時は FD/HDD とも FAT1 の変更内容を FAT2 に反映する。
 - 排他制御はしない。同じイメージを複数のプロセスから同時に操作してはならない。
 - 書き込み途中の異常終了に対する整合性は保証しない。
 
@@ -600,36 +667,41 @@ MS-DOS モードではオフセット12～21をゼロで埋める。
 
 ```sh
 # Human68k モード
-ruby HuDiskImage.rb system.xdf ls
-ruby HuDiskImage.rb system.xdf put LongFileName.txt
+HuDiskImage system.xdf ls
+HuDiskImage system.xdf put LongFileName.txt
 # ディスク上の名前: LongFileName.txt
 
 # Human68k モードでディレクトリ作成
-ruby HuDiskImage.rb system.xdf mkdir MyDocuments
+HuDiskImage system.xdf mkdir MyDocuments
 
 # MS-DOS 互換モード
-ruby HuDiskImage.rb --msdos system.xdf ls
-ruby HuDiskImage.rb --msdos system.xdf put README.TXT
-ruby HuDiskImage.rb --msdos system.xdf put Readme.txt
+HuDiskImage --msdos system.xdf ls
+HuDiskImage --msdos system.xdf put README.TXT
+HuDiskImage --msdos system.xdf put Readme.txt
 # ディスク上の名前: README.TXT
 
 # MS-DOS モードでディレクトリ作成
-ruby HuDiskImage.rb --msdos system.xdf mkdir Documents
+HuDiskImage --msdos system.xdf mkdir Documents
 # ディスク上の名前: DOCUMENTS
 
 # MS-DOS モードでファイルを追加
-ruby HuDiskImage.rb --msdos system.xdf put manual.txt Documents/
+HuDiskImage --msdos system.xdf put manual.txt Documents/
 # ディスク上の名前: MANUAL.TXT
 
 # ファイルの内容を標準出力へ
-ruby HuDiskImage.rb --msdos system.xdf cat Documents/MANUAL.TXT
+HuDiskImage --msdos system.xdf cat Documents/MANUAL.TXT
 
 # ファイルをホスト側へ取り出す
-ruby HuDiskImage.rb --msdos system.xdf get Documents/MANUAL.TXT
+HuDiskImage --msdos system.xdf get Documents/MANUAL.TXT
 
 # ファイル削除
-ruby HuDiskImage.rb --msdos system.xdf rm Documents/MANUAL.TXT
+HuDiskImage --msdos system.xdf rm Documents/MANUAL.TXT
 
 # 空のディレクトリを削除
-ruby HuDiskImage.rb --msdos system.xdf rmdir Documents
+HuDiskImage --msdos system.xdf rmdir Documents
+
+# HDD のパーティション1を操作
+HuDiskImage --partition 1 system.hdf ls
+HuDiskImage --partition 1 system.hdf put README.TXT
+HuDiskImage --partition 1 system.hdf get README.TXT
 ```

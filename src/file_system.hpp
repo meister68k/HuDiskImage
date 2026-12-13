@@ -8,6 +8,7 @@
 
 #include "dir_entry.hpp"
 #include "disk_image.hpp"
+#include "layout.hpp"
 #include "types.hpp"
 
 namespace hudisk {
@@ -19,7 +20,8 @@ class NameCodec;
 class FileSystem {
  public:
   FileSystem(DiskImage& disk, Fat12& fat, Directory& directory,
-             const NameCodec& codec);
+             const NameCodec& codec,
+             VolumeLayout volume = layout::floppy_volume());
 
   template <typename F>
   void transaction(F&& body) {
@@ -50,12 +52,13 @@ class FileSystem {
 
  private:
   std::pair<u16, u32> write_data(std::string_view data);
-  static u32 cluster_offset(u16 cluster);
+  u32 cluster_offset(u16 cluster) const;
 
   DiskImage& disk_;
   Fat12& fat_;
   Directory& directory_;
   const NameCodec& codec_;
+  VolumeLayout volume_;
 };
 
 }  // namespace hudisk

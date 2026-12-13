@@ -31,11 +31,13 @@ bool byte_less(const std::string& first, const std::string& second) {
 }  // namespace
 
 FileSystem::FileSystem(DiskImage& disk, Fat12& fat, Directory& directory,
-                       const NameCodec& codec)
-    : disk_(disk), fat_(fat), directory_(directory), codec_(codec) {}
+                       const NameCodec& codec, VolumeLayout volume)
+    : disk_(disk), fat_(fat), directory_(directory), codec_(codec), volume_(volume) {}
 
-u32 FileSystem::cluster_offset(u16 cluster) {
-  return (layout::DATA_START + static_cast<u32>(cluster) - 2) * layout::SECTOR_SIZE;
+u32 FileSystem::cluster_offset(u16 cluster) const {
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  return volume_.partition_offset + volume_.data_sector * volume_.sector_size +
+         (static_cast<u32>(cluster) - 2) * cluster_size;
 }
 
 void FileSystem::flush() {
@@ -159,13 +161,13 @@ std::string FileSystem::read(const DirEntry& entry) const {
     return {};
   }
 
-  const u32 count = (entry.size + layout::SECTOR_SIZE - 1) / layout::SECTOR_SIZE;
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  const u32 count = (entry.size + cluster_size - 1) / cluster_size;
   const std::vector<u16> clusters = fat_.chain(entry.cluster, count);
   std::string result;
   result.reserve(entry.size);
   for (u16 cluster : clusters) {
-    const std::span<const u8> chunk = disk_.bytes(cluster_offset(cluster),
-                                                 layout::SECTOR_SIZE);
+    const std::span<const u8> chunk = disk_.bytes(cluster_offset(cluster), cluster_size);
     result.append(reinterpret_cast<const char*>(chunk.data()), chunk.size());
   }
   result.resize(entry.size);
@@ -218,7 +220,8 @@ void FileSystem::mkdir(std::string_view path) {
   const NameStruct structure = codec_.encode(name);
   const u16 cluster = fat_.alloc(1).front();
   const u32 base = cluster_offset(cluster);
-  disk_.fill(base, layout::SECTOR_SIZE, 0);
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  disk_.fill(base, cluster_size, 0);
 
   const auto dot = codec_.build_entry(codec_.dot_struct("."), 0x10, cluster, 0);
   disk_.write_bytes(base, std::span<const u8>(dot));
@@ -271,14 +274,15 @@ std::pair<u16, u32> FileSystem::write_data(std::string_view data) {
   }
 
   const u32 size = static_cast<u32>(data.size());
-  const u32 count = (size + layout::SECTOR_SIZE - 1) / layout::SECTOR_SIZE;
+  const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  const u32 count = (size + cluster_size - 1) / cluster_size;
   const std::vector<u16> clusters = fat_.alloc(count);
 
   for (std::size_t index = 0; index < clusters.size(); ++index) {
     const u32 offset = cluster_offset(clusters[index]);
-    std::array<u8, layout::SECTOR_SIZE> buffer{};
-    const u32 start = static_cast<u32>(index) * layout::SECTOR_SIZE;
-    const u32 chunk = std::min(layout::SECTOR_SIZE, size - start);
+    Bytes buffer(cluster_size, 0);
+    const u32 start = static_cast<u32>(index) * cluster_size;
+    const u32 chunk = std::min(cluster_size, size - start);
     std::memcpy(buffer.data(), data.data() + start, chunk);
     disk_.write_bytes(offset, std::span<const u8>(buffer));
   }
