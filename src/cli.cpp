@@ -24,6 +24,30 @@ namespace {
 
 constexpr const char* USAGE =
     "usage: HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]";
+constexpr u32 HDD_DETECT_SIZE = 3'000'000;
+
+bool has_nhd_extension(const std::string& path) {
+  const usize separator = path.find_last_of("/\\");
+  const usize dot = path.find_last_of('.');
+  if (dot == std::string::npos || (separator != std::string::npos && dot < separator) ||
+      path.size() - dot != 4) {
+    return false;
+  }
+  constexpr char extension[] = ".NHD";
+  for (usize i = 0; i < 4; ++i) {
+    char value = path[dot + i];
+    if (value >= 'a' && value <= 'z') value = static_cast<char>(value - 'a' + 'A');
+    if (value != extension[i]) return false;
+  }
+  return true;
+}
+
+bool has_sasi_signature(const DiskImage& disk) {
+  constexpr u32 offset = layout::HDD_PARTITION_TABLE_OFFSET;
+  return disk.size() >= offset + 4 && disk.byte(offset) == 'X' &&
+         disk.byte(offset + 1) == '6' && disk.byte(offset + 2) == '8' &&
+         disk.byte(offset + 3) == 'K';
+}
 
 }  // namespace
 
@@ -70,18 +94,20 @@ int run(const std::vector<std::string>& arguments) {
     const std::string command = arguments[index++];
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
 
-    if (pc98 && !partition) {
+    const bool pc98_image = pc98 || has_nhd_extension(image);
+    DiskImage disk(image, true);
+    const bool x68_image = !pc98_image &&
+        (partition.has_value() || has_sasi_signature(disk) || disk.size() >= HDD_DETECT_SIZE);
+    const bool hdd_image = pc98_image || x68_image;
+    if (hdd_image && !partition) partition = 1;
+    if (partition && *partition > (pc98_image ? 16u : layout::HDD_PARTITION_COUNT)) {
       throw UsageError();
     }
-    if (!pc98 && partition && *partition > layout::HDD_PARTITION_COUNT) {
-      throw UsageError();
-    }
-    msdos = msdos || pc98;
+    msdos = msdos || pc98_image;
 
-    DiskImage disk(image, partition.has_value());
     VolumeLayout volume;
-    if (partition) {
-      volume = pc98 ? pc98_hdd_volume(disk, *partition) : hdd_volume(disk, *partition);
+    if (hdd_image) {
+      volume = pc98_image ? pc98_hdd_volume(disk, *partition) : hdd_volume(disk, *partition);
     } else {
       if (disk.size() != layout::IMAGE_SIZE) {
         throw Error("invalid image size: " + std::to_string(disk.size()));
