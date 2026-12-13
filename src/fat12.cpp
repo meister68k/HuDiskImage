@@ -23,7 +23,9 @@ u16 Fat12::read(u16 cluster) const {
   const u16 first = disk_.byte(offset);
   const u16 second = disk_.byte(offset + 1);
   if (volume_.fat16) {
-    return static_cast<u16>((first << 8) | second);
+    return volume_.fat16_big_endian
+               ? static_cast<u16>((first << 8) | second)
+               : static_cast<u16>(first | (second << 8));
   }
   if (cluster % 2 == 0) {
     return static_cast<u16>((first | (second << 8)) & 0x0FFF);
@@ -36,8 +38,8 @@ void Fat12::write(u16 cluster, u16 value) {
   const u32 fat2 = fat_offset(volume_.fat2_sector, cluster);
   if (volume_.fat16) {
     for (u32 offset : {fat1, fat2}) {
-      disk_.set_byte(offset, static_cast<u8>((value >> 8) & 0xFF));
-      disk_.set_byte(offset + 1, static_cast<u8>(value & 0xFF));
+      disk_.set_byte(offset, static_cast<u8>(volume_.fat16_big_endian ? value >> 8 : value));
+      disk_.set_byte(offset + 1, static_cast<u8>(volume_.fat16_big_endian ? value : value >> 8));
     }
     return;
   }

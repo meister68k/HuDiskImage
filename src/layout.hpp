@@ -47,6 +47,7 @@ struct VolumeLayout {
   u32 data_sector = DATA_START;
   u32 max_cluster = MAX_CLUSTER;
   bool fat16 = false;
+  bool fat16_big_endian = false;
 };
 
 inline VolumeLayout floppy_volume() { return {}; }

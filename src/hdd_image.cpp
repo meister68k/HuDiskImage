@@ -151,6 +151,7 @@ VolumeLayout hdd_volume(DiskImage& disk, u32 partition_number) {
   volume.data_sector = data_sector;
   volume.max_cluster = cluster_count + 1;
   volume.fat16 = true;
+  volume.fat16_big_endian = true;
   return volume;
 }
 
