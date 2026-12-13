@@ -12,7 +12,7 @@ FD は XDF raw イメージ、X68000 HDD は Human68k パーティションテ�
 
 通常モードでは Human68k 固有の18.3形式を扱う。`--msdos` オプションを指定した場合は、ファイル名を8.3形式に制限し、MS-DOS 互換のディレクトリエントリを生成する。
 
-現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`xdf2hdf` の8つとする。
+現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf` の9つとする。
 
 サブディレクトリを含む pathname を扱う。
 
@@ -67,14 +67,27 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 | `mkdir` | `HuDiskImage [OPTIONS] IMAGE mkdir DIR...` | ディレクトリを作成する |
 | `rmdir` | `HuDiskImage [OPTIONS] IMAGE rmdir DIR...` | 空のディレクトリを削除する |
 | `rm` | `HuDiskImage [OPTIONS] IMAGE rm PATH...` | 通常ファイルを削除する |
+| `format` | `HuDiskImage [OPTIONS] HDD_IMAGE format` | 選択したHuman68kパーティションをFAT16で初期化する |
 | `xdf2hdf` | `HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDパーティションへ追加する |
 
 - オプションは IMAGE の前後どちらでも指定できるが、コマンド名より前に指定する。
 - HDD 操作では `--partition N` を省略すると第1パーティションを対象とする。
 - `ls`、`get`、`cat` は読み取り専用で開く。
-- `put`、`mkdir`、`rmdir`、`rm`、`xdf2hdf` は書き込み可能で開く。
+- `put`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf` は書き込み可能で開く。
 
-### 2.4 xdf2hdf
+### 2.4 format
+
+```sh
+HuDiskImage [OPTIONS] HDD_IMAGE format
+```
+
+既存のX68000 SASI HDDのHuman68kパーティションをFAT16で初期化する。対象パーティションは`--partition N`で指定し、省略時は第1パーティションとする。パーティションテーブルに割り当て済みの領域が必要だが、領域内に既存のBPBがなくても実行できる。PC-98 HDDおよびFDは対象外とする。
+
+選択したパーティション全体をゼロで初期化し、Human68k FAT16のBPB、2つのFAT、空のルートディレクトリを作成する。BPBは1024バイトセクタ、クラスタあたり1セクタ、512ルートエントリを使用する。パーティションテーブルと他のパーティションは変更しない。IPLは書き込まない。
+
+この操作は既存ファイルとディレクトリをすべて消去する。選択したパーティションの容量がHuman68k FAT16として扱えない場合はエラーとし、初期化しない。
+
+### 2.5 xdf2hdf
 
 ```sh
 HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE
@@ -742,7 +755,7 @@ PC-98 のディレクトリエントリは標準 DOS の32バイト形式とし�
 - VFAT Long File Nameには対応しない。
 - シンボリックリンク、ハードリンクには対応しない。
 - ファイル名のワイルドカード指定には対応しない。
-- ディスクのフォーマットや修復は行わない。
+- ディスクの修復は行わない。フォーマットは`format`コマンドによるX68000 SASI HDDパーティションの初期化に限る。
 - FAT2は読み出し時の正本として扱わない。書き込み時は FD/HDD とも FAT1 の変更内容を FAT2 に反映する。
 - 排他制御はしない。同じイメージを複数のプロセスから同時に操作してはならない。
 - 書き込み途中の異常終了に対する整合性は保証しない。
@@ -789,6 +802,9 @@ HuDiskImage --partition 1 system.hdf ls
 HuDiskImage --partition 1 system.hdf put README.TXT
 HuDiskImage --partition 1 system.hdf get README.TXT
 HuDiskImage --partition 1 system.hdf xdf2hdf additional.xdf
+
+# 第1パーティションをFAT16で初期化（既存内容は消去）
+HuDiskImage --partition 1 system.hdf format
 
 # PC-98 NHD HDD のパーティション1を操作
 HuDiskImage --pc98 --partition 1 system.nhd ls

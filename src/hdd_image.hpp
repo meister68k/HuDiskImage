@@ -20,4 +20,7 @@ class DiskImage;
 // SASI rawイメージのHuman68kパーティションを検査し、ボリューム配置を返す。
 VolumeLayout hdd_volume(DiskImage& disk, u32 partition_number);
 
+// 選択されたHuman68kパーティションを空のFAT16ボリュームとして初期化する。
+void format_human68k_partition(DiskImage& disk, u32 partition_number);
+
 }  // namespace hudisk

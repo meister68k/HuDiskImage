@@ -115,7 +115,8 @@ int run(const std::vector<std::string>& arguments) {
     }
     const std::string command = arguments[index++];
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
-    if (command == "xdf2hdf" && command_args.size() != 1) {
+    if ((command == "xdf2hdf" && command_args.size() != 1) ||
+        (command == "format" && !command_args.empty())) {
       throw UsageError();
     }
 
@@ -132,6 +133,15 @@ int run(const std::vector<std::string>& arguments) {
     if (hdd_image && !partition) partition = 1;
     if (partition && *partition > (pc98_image ? 16u : layout::HDD_PARTITION_COUNT)) {
       throw UsageError();
+    }
+    if (command == "format") {
+      if (!x68_image || pc98_image) {
+        throw Error("format requires an existing X68000 SASI HDD image");
+      }
+      disk.transaction([&] { format_human68k_partition(disk, *partition); });
+      disk.save();
+      std::cout << "Formatted Human68k FAT16 partition " << *partition << ".\n";
+      return 0;
     }
     msdos = msdos || pc98_image;
 

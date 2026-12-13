@@ -68,6 +68,7 @@ HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 | `mkdir` | `IMAGE mkdir DIR...` | ディレクトリを作成 |
 | `rmdir` | `IMAGE rmdir DIR...` | 空のディレクトリを削除 |
 | `rm` | `IMAGE rm PATH...` | ファイルを削除 |
+| `format` | `HDD_IMAGE format` | 選択パーティションをFAT16で初期化（内容を消去） |
 | `xdf2hdf` | `HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDへ追加 |
 
 ### オプション
@@ -95,6 +96,9 @@ HuDiskImage system.hdf --partition 2 ls
 # XDF内のファイル一式を既存HDDの第1パーティションへ追加
 HuDiskImage system.hdf xdf2hdf additional.xdf
 
+# パーティション1をFAT16で初期化（既存内容は消去）
+HuDiskImage system.hdf format
+
 # PC-98 NHDイメージを操作
 HuDiskImage system.nhd ls
 HuDiskImage --pc98 system.nhd put README.TXT
@@ -113,7 +117,7 @@ Human68kモードでは18.3ファイル名を使用します。`--msdos` また�
 
 - 書込み系コマンドはイメージファイルを直接変更します。操作前にバックアップを作成してください。
 - X68000 HDDとPC-98 HDDでは、それぞれ選択した1つのFAT16パーティションを操作します。
-- FAT32、VFAT長いファイル名、ディスクのフォーマットや修復には対応していません。
+- FAT32、VFAT長いファイル名、ディスクの修復には対応していません。`format`はX68000 SASI HDDパーティションの初期化に対応します。
 - 同じイメージを複数のプロセスから同時に操作しないでください。
 
 詳細な形式・動作仕様は[HuDiskImage_spec.md](HuDiskImage_spec.md)を参照してください。
