@@ -23,7 +23,7 @@ FD は XDF raw イメージ、X68000 HDD は Human68k パーティションテ�
 ## 2. 使い方
 
 ```sh
-HuDiskImage [--msdos] [--pc98] [--partition N] IMAGE COMMAND [ARGS...]
+HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 ```
 
 ### 2.1 オプション
@@ -34,7 +34,7 @@ HuDiskImage [--msdos] [--pc98] [--partition N] IMAGE COMMAND [ARGS...]
 | `--pc98` | PC-9801 NHD HDD イメージとして扱う。ファイル名は8.3形式とする |
 | `--partition N` | HDD イメージ内の対象パーティションを選択する。X68000 は1～15、PC-9801 は1～16 |
 
-オプションは IMAGE より前に指定する。HDD 操作では `--partition N` を必須とする。PC-9801 HDD 操作では `--pc98` も必須とする。`--pc98` 指定時は MS-DOS 互換の8.3名解釈を使用し、`--msdos` の指定は不要とする。両オプションを省略した場合は FD イメージとして扱い、固定 XDF レイアウトを使用する。
+オプションは IMAGE の前、または IMAGE の後からコマンド名の前までに指定できる。HDD 操作では `--partition N` を必須とする。PC-9801 HDD 操作では `--pc98` も必須とする。`--pc98` 指定時は MS-DOS 互換の8.3名解釈を使用し、`--msdos` の指定は不要とする。両オプションを省略した場合は FD イメージとして扱い、固定 XDF レイアウトを使用する。
 
 `--pc98` と `--msdos` を同時に指定した場合も、`--pc98` の8.3名解釈を使用する。
 
@@ -68,7 +68,7 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 | `rmdir` | `HuDiskImage [OPTIONS] IMAGE rmdir DIR...` | 空のディレクトリを削除する |
 | `rm` | `HuDiskImage [OPTIONS] IMAGE rm PATH...` | 通常ファイルを削除する |
 
-- `IMAGE` は常にオプションの後に指定する。
+- オプションは IMAGE の前後どちらでも指定できるが、コマンド名より前に指定する。
 - HDD 操作では `--partition N` で対象パーティションを明示する。
 - `ls`、`get`、`cat` は読み取り専用で開く。
 - `put`、`mkdir`、`rmdir`、`rm` は書き込み可能で開く。

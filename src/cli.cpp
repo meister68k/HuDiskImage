@@ -23,50 +23,60 @@ namespace hudisk::cli {
 namespace {
 
 constexpr const char* USAGE =
-    "usage: HuDiskImage [--msdos] [--pc98] [--partition N] IMAGE COMMAND [ARGS...]";
+    "usage: HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]";
 
 }  // namespace
 
 int run(const std::vector<std::string>& arguments) {
   try {
-    std::vector<std::string> args = arguments;
     bool msdos = false;
     bool pc98 = false;
     std::optional<u32> partition;
-
-    while (!args.empty() && args.front().rfind("--", 0) == 0) {
-      const std::string option = args.front();
-      args.erase(args.begin());
+    usize index = 0;
+    const auto parse_option = [&]() {
+      if (index >= arguments.size()) return false;
+      const std::string& option = arguments[index];
       if (option == "--msdos" && !msdos) {
         msdos = true;
+        ++index;
       } else if (option == "--pc98" && !pc98) {
         pc98 = true;
-      } else if (option == "--partition" && !partition && !args.empty()) {
+        ++index;
+      } else if (option == "--partition" && !partition && index + 1 < arguments.size()) {
         u32 number = 0;
-        const std::string& value = args.front();
+        const std::string& value = arguments[index + 1];
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
             number == 0 || number > 16) {
           throw UsageError();
         }
         partition = number;
-        args.erase(args.begin());
+        index += 2;
       } else {
-        throw UsageError();
+        return false;
       }
-    }
+      return true;
+    };
 
-    if (args.size() < 2) {
+    while (parse_option()) {}
+    if (index >= arguments.size() || arguments[index].rfind("--", 0) == 0) {
       throw UsageError();
     }
-    if ((pc98 && !partition) || (!pc98 && partition && *partition > layout::HDD_PARTITION_COUNT)) {
+    const std::string image = arguments[index++];
+    while (parse_option()) {}
+    if (index >= arguments.size() || arguments[index].rfind("-", 0) == 0) {
+      throw UsageError();
+    }
+    const std::string command = arguments[index++];
+    const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
+
+    if (pc98 && !partition) {
+      throw UsageError();
+    }
+    if (!pc98 && partition && *partition > layout::HDD_PARTITION_COUNT) {
       throw UsageError();
     }
     msdos = msdos || pc98;
-
-    const std::string image = args[0];
-    const std::string command = args[1];
-    const std::vector<std::string> command_args(args.begin() + 2, args.end());
 
     DiskImage disk(image, partition.has_value());
     VolumeLayout volume;
