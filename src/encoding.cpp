@@ -1,3 +1,14 @@
+//
+// HuDiskImage - encoding.cpp
+//
+// Windowsとiconv環境の文字コード変換、およびUTF-8パス処理を提供する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "encoding.hpp"
 
 #include <cerrno>
@@ -23,6 +34,7 @@ namespace hudisk::encoding {
 
 namespace {
 
+// Windows APIのUTF-8変換を共通化し、ファイルパスと名前変換で再利用する。
 std::wstring wide_from_utf8(std::string_view utf8) {
   if (utf8.empty()) {
     return {};
@@ -70,6 +82,7 @@ std::string utf8_from_wide(std::wstring_view wide) {
 }
 
 std::string cp932_from_utf8(std::string_view utf8) {
+  // 置換文字を許さず、CP932で表現できない入力名はエラーにする。
   const std::wstring wide = wide_from_utf8(utf8);
   if (wide.empty()) {
     return {};
@@ -95,6 +108,7 @@ std::string cp932_from_utf8(std::string_view utf8) {
 }
 
 std::string utf8_from_cp932(std::string_view cp932) {
+  // ディスク内のCP932バイト列をUTF-8へ変換する。
   if (cp932.empty()) {
     return {};
   }
@@ -123,6 +137,7 @@ void set_stdout_binary() {
 }
 
 std::vector<std::string> command_line_arguments() {
+  // Windowsのワイド文字引数をUTF-8にして、他の処理系と同じ表現にそろえる。
   int argc = 0;
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (argv == nullptr) {
@@ -143,6 +158,7 @@ namespace {
 
 std::string convert_iconv(const char* from, const char* to,
                           std::string_view input) {
+  // iconvが出力バッファ不足を返した場合は、必要容量を増やして変換を続ける。
   iconv_t converter = iconv_open(to, from);
   if (converter == reinterpret_cast<iconv_t>(-1)) {
     throw Error("invalid filename encoding");

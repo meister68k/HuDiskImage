@@ -1,8 +1,20 @@
+//
+// HuDiskImage - pc98_image.cpp
+//
+// T98-Next NHDヘッダー、PC-98パーティション表、FAT16 BPBを解析する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "pc98_image.hpp"
 
 #include "disk_image.hpp"
 #include "error.hpp"
 
+// NHDヘッダー、PC-98パーティションテーブル、FAT16 BPBからボリューム配置を求める。
 namespace hudisk {
 
 namespace {
@@ -11,8 +23,10 @@ constexpr u32 SECTOR_SIZE = 512;
 constexpr u32 PARTITION_COUNT = 16;
 constexpr u32 PARTITION_ENTRY_SIZE = 32;
 
+// NHDヘッダーに格納されたディスクのCHSジオメトリとセクタ長。
 struct Geometry { u32 cylinders; u32 heads; u32 sectors_per_track; u32 sector_size; };
 
+// セクタ番号を0始まりとして、CHSをディスクデータ領域内のLBAへ変換する。
 u32 chs_lba(const DiskImage& disk, u32 offset, const Geometry& geometry) {
   const u32 sector = disk.byte(offset);
   const u32 head = disk.byte(offset + 1);
@@ -22,6 +36,7 @@ u32 chs_lba(const DiskImage& disk, u32 offset, const Geometry& geometry) {
   return (cylinder * geometry.heads + head) * geometry.sectors_per_track + sector;
 }
 
+// 32バイトすべてがゼロのエントリを未割り当てとして扱う。
 bool empty_entry(const DiskImage& disk, u32 offset) {
   for (u32 i = 0; i < PARTITION_ENTRY_SIZE; ++i) if (disk.byte(offset + i) != 0) return false;
   return true;
@@ -36,6 +51,7 @@ VolumeLayout pc98_hdd_volume(DiskImage& disk, u32 partition_number) {
   for (u32 i = 0; i < sizeof(signature); ++i)
     if (disk.byte(i) != static_cast<u8>(signature[i])) throw Error("invalid NHD image signature");
 
+  // NHDの固定ヘッダ項目はリトルエンディアンで、データ領域はヘッダー直後に始まる。
   const u32 data_offset = disk.u32_at(0x110);
   const Geometry geometry{disk.u32_at(0x114), disk.u16_at(0x118),
                           disk.u16_at(0x11A), disk.u16_at(0x11C)};
@@ -49,6 +65,7 @@ VolumeLayout pc98_hdd_volume(DiskImage& disk, u32 partition_number) {
       data_offset + disk_sectors * SECTOR_SIZE != disk.size())
     throw Error("NHD data size does not match geometry");
 
+  // パーティション表はディスクデータ領域のLBA 1に置かれる。
   const u32 table = data_offset + SECTOR_SIZE;
   const u32 selected_offset = table + (partition_number - 1) * PARTITION_ENTRY_SIZE;
   if (empty_entry(disk, selected_offset)) throw Error("partition is not allocated");
@@ -67,6 +84,7 @@ VolumeLayout pc98_hdd_volume(DiskImage& disk, u32 partition_number) {
 
   const u32 partition_offset = data_offset + start * SECTOR_SIZE;
   const u32 partition_sectors = end - start + 1;
+  // BPBの相対セクタ位置からFAT、固定ルート、データ領域の境界を組み立てる。
   const u32 bps = disk.u16_at(partition_offset + 0x0B);
   const u32 spc = disk.byte(partition_offset + 0x0D);
   const u32 reserved = disk.u16_at(partition_offset + 0x0E);

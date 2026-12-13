@@ -1,3 +1,14 @@
+//
+// HuDiskImage - file_system.cpp
+//
+// pathname解決、ディレクトリ操作、ファイル内容の読書きと削除を実装する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "file_system.hpp"
 
 #include <algorithm>
@@ -19,6 +30,7 @@ namespace hudisk {
 
 namespace {
 
+// CP932名をバイト列として比較し、一覧表示順をホスト環境に依存させない。
 bool byte_less(const std::string& first, const std::string& second) {
   const std::size_t length = std::min(first.size(), second.size());
   const int comparison = std::memcmp(first.data(), second.data(), length);
@@ -35,6 +47,7 @@ FileSystem::FileSystem(DiskImage& disk, Fat12& fat, Directory& directory,
     : disk_(disk), fat_(fat), directory_(directory), codec_(codec), volume_(volume) {}
 
 u32 FileSystem::cluster_offset(u16 cluster) const {
+  // ボリューム先頭とデータ領域先頭を加え、クラスタ番号2からの相対位置を求める。
   const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
   return volume_.partition_offset + volume_.data_sector * volume_.sector_size +
          (static_cast<u32>(cluster) - 2) * cluster_size;
@@ -46,6 +59,7 @@ void FileSystem::flush() {
 }
 
 std::vector<std::string> FileSystem::parse_path(std::string_view path) const {
+  // 区切り文字を統一し、`.`と`..`をルートより上へ出ないよう正規化する。
   if (path.empty()) {
     throw Error("invalid pathname");
   }
@@ -161,6 +175,7 @@ std::string FileSystem::read(const DirEntry& entry) const {
     return {};
   }
 
+  // ファイルサイズに必要なクラスタ数だけ読み、末尾クラスタの余分なバイトを落とす。
   const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
   const u32 count = (entry.size + cluster_size - 1) / cluster_size;
   const std::vector<u16> clusters = fat_.chain(entry.cluster, count);
@@ -198,6 +213,7 @@ void FileSystem::create(u16 parent_cluster, const std::string& name,
 }
 
 void FileSystem::overwrite(const DirEntry& entry, std::string_view data) {
+  // 新しいデータを確保してからエントリを差し替え、最後に旧チェーンを解放する。
   const u16 old_cluster = entry.cluster;
   const auto [cluster, size] = write_data(data);
   directory_.update(entry.offset, cluster, size);
@@ -223,6 +239,7 @@ void FileSystem::mkdir(std::string_view path) {
   const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
   disk_.fill(base, cluster_size, 0);
 
+  // DOS互換の`.`と`..`エントリを作り、親クラスタを上位ディレクトリとして記録する。
   const auto dot = codec_.build_entry(codec_.dot_struct("."), 0x10, cluster, 0);
   disk_.write_bytes(base, std::span<const u8>(dot));
   const auto dotdot = codec_.build_entry(codec_.dot_struct(".."), 0x10, parent, 0);
@@ -275,6 +292,7 @@ std::pair<u16, u32> FileSystem::write_data(std::string_view data) {
 
   const u32 size = static_cast<u32>(data.size());
   const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  // データをクラスタ単位で確保し、最終クラスタの未使用部分はゼロで埋める。
   const u32 count = (size + cluster_size - 1) / cluster_size;
   const std::vector<u16> clusters = fat_.alloc(count);
 

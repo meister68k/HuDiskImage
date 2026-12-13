@@ -1,9 +1,21 @@
+//
+// HuDiskImage - layout.hpp
+//
+// ディスク上のデータ配置
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #pragma once
 
 #include "types.hpp"
 
 namespace hudisk::layout {
 
+// 固定XDFフロッピーの幾何とFAT配置。
 inline constexpr u32 SECTOR_SIZE  = 1024;
 inline constexpr u32 SECTOR_COUNT = 1232;
 inline constexpr u32 IMAGE_SIZE   = 1'261'568;
@@ -34,6 +46,7 @@ inline constexpr u16 FAT16_BAD = 0xFFF7;
 inline constexpr u16 FAT16_CHAIN_MAX = 0xFFF6;
 
 struct VolumeLayout {
+  // パーティション先頭から見た各領域の配置。partition_offsetはイメージ内の絶対位置。
   u32 partition_offset = 0;
   u32 sector_size = SECTOR_SIZE;
   u32 sector_count = SECTOR_COUNT;
@@ -47,6 +60,7 @@ struct VolumeLayout {
   u32 data_sector = DATA_START;
   u32 max_cluster = MAX_CLUSTER;
   bool fat16 = false;
+  // Human68k FAT16だけがビッグエンディアン。PC-98とFDはリトルエンディアン。
   bool fat16_big_endian = false;
 };
 

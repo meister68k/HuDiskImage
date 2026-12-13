@@ -1,3 +1,14 @@
+//
+// HuDiskImage - commands.cpp
+//
+// ls/put/get/cat/mkdir/rmdir/rmの処理と、コマンド実行管理を実装する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "commands.hpp"
 
 #include <memory>
@@ -17,6 +28,7 @@ namespace hudisk::commands {
 
 namespace {
 
+// コマンド出力の桁をそろえるための表示用整形。
 std::string pad_right(const std::string& text, std::size_t width) {
   if (text.size() >= width) {
     return text;
@@ -43,6 +55,7 @@ bool ends_with_separator(const std::string& text) {
 }  // namespace
 
 void Ls::execute(const std::vector<std::string>& args) {
+  // 引数を省略した場合はルートディレクトリを一覧表示する。
   const std::string path = args.empty() ? std::string("/") : args.front();
   const std::vector<DirEntry> entries = fs_.list(path);
 
@@ -63,6 +76,7 @@ void Ls::execute(const std::vector<std::string>& args) {
 }
 
 void Put::execute(const std::vector<std::string>& args) {
+  // ホストファイルを読み、指定先の既存ファイルまたは新しいエントリへ格納する。
   const std::string data = host_fs::read(args[0]);
   const std::string host_base = host_fs::basename(args[0]);
 
@@ -98,6 +112,7 @@ void Put::execute(const std::vector<std::string>& args) {
 }
 
 void Get::execute(const std::vector<std::string>& args) {
+  // イメージ内の通常ファイルだけをホストへ書き出す。
   const auto resolved = fs_.resolve_entry(args[0]);
   const DirEntry& entry = resolved.second;
   if (entry.directory()) {
@@ -122,6 +137,7 @@ void Get::execute(const std::vector<std::string>& args) {
 }
 
 void Cat::execute(const std::vector<std::string>& args) {
+  // 全ファイルを先に読み終えてから出力し、読込み失敗時の途中出力を避ける。
   std::vector<std::string> buffers;
   buffers.reserve(args.size());
   for (const std::string& path : args) {
@@ -196,6 +212,7 @@ std::unique_ptr<Command> make_rm(FileSystem& fs, std::ostream& out) {
 }
 
 const std::unordered_map<std::string, Spec>& command_specs() {
+  // コマンド名ごとの引数数、書込み有無、複数引数の実行方式を登録する。
   static const std::unordered_map<std::string, Spec> table = {
       {"ls", Spec{make_ls, 0, std::optional<usize>(1), false, false}},
       {"put", Spec{make_put, 1, std::optional<usize>(2), true, false}},
@@ -214,6 +231,7 @@ Runner::Runner(FileSystem& fs, std::ostream& out) : fs_(fs), out_(out) {}
 
 void Runner::run(const std::string& command,
                  const std::vector<std::string>& args) {
+  // 仕様表で引数を検査し、変更系コマンドはトランザクション内で実行する。
   const auto& table = command_specs();
   const auto iterator = table.find(command);
   if (iterator == table.end()) {

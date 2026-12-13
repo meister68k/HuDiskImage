@@ -1,3 +1,14 @@
+//
+// HuDiskImage - fat12.cpp
+//
+// FAT12/FAT16エントリの操作、クラスタ割当て、チェーン検査を実装する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "fat12.hpp"
 
 #include <initializer_list>
@@ -7,6 +18,7 @@
 
 namespace hudisk {
 
+// FAT12と、Human68k/PC-98でバイト順の異なるFAT16を共通操作する。
 Fat12::Fat12(DiskImage& disk, VolumeLayout volume)
     : disk_(disk), volume_(volume) {}
 
@@ -23,6 +35,7 @@ u16 Fat12::read(u16 cluster) const {
   const u16 first = disk_.byte(offset);
   const u16 second = disk_.byte(offset + 1);
   if (volume_.fat16) {
+    // X68000 FAT16はビッグエンディアン、DOS系FAT16はリトルエンディアン。
     return volume_.fat16_big_endian
                ? static_cast<u16>((first << 8) | second)
                : static_cast<u16>(first | (second << 8));
@@ -37,6 +50,7 @@ void Fat12::write(u16 cluster, u16 value) {
   const u32 fat1 = fat_offset(volume_.fat1_sector, cluster);
   const u32 fat2 = fat_offset(volume_.fat2_sector, cluster);
   if (volume_.fat16) {
+    // 更新時はFAT1とFAT2の両方に、ボリューム指定のバイト順で書く。
     for (u32 offset : {fat1, fat2}) {
       disk_.set_byte(offset, static_cast<u8>(volume_.fat16_big_endian ? value >> 8 : value));
       disk_.set_byte(offset + 1, static_cast<u8>(volume_.fat16_big_endian ? value : value >> 8));
@@ -81,6 +95,7 @@ std::vector<u16> Fat12::alloc(u32 count) {
     return {};
   }
 
+  // 空きクラスタを必要数集めてから、連鎖と終端値を設定する。
   std::vector<u16> free_clusters;
   for (u32 cluster = layout::FIRST_CLUSTER; cluster <= volume_.max_cluster; ++cluster) {
     if (read(static_cast<u16>(cluster)) == 0) {
@@ -116,6 +131,7 @@ void Fat12::free_chain(u16 start_cluster) {
 }
 
 std::vector<u16> Fat12::chain(u16 start_cluster, std::optional<u32> limit) const {
+  // ループしたチェーンや、要求サイズに足りないチェーンを検出しながら辿る。
   std::vector<u16> result;
   std::vector<bool> seen(static_cast<usize>(volume_.max_cluster) + 1, false);
   u16 cluster = start_cluster;
@@ -172,6 +188,7 @@ void Fat12::sync() {
   if (volume_.fat2_sector == volume_.fat1_sector) {
     return;
   }
+  // FAT1を正本として、変更内容を同じ長さだけFAT2へ複写する。
   const u32 size = volume_.fat_sectors * volume_.sector_size;
   disk_.copy(volume_.partition_offset + volume_.fat1_sector * volume_.sector_size,
              volume_.partition_offset + volume_.fat2_sector * volume_.sector_size,

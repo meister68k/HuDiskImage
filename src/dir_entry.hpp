@@ -1,3 +1,14 @@
+//
+// HuDiskImage - dir_entry.hpp
+//
+// ディレクトリエントリ構造体
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #pragma once
 
 #include <string>
@@ -6,6 +17,7 @@
 
 namespace hudisk {
 
+// ディレクトリエントリから取り出した名前と、所在・属性・内容情報。
 struct DirEntry {
   u32 offset = 0;
   std::string name;

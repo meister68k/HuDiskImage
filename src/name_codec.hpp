@@ -1,3 +1,14 @@
+//
+// HuDiskImage - name_codec.hpp
+//
+// Human68k 18.3名とMS-DOS 8.3名をCP932のディレクトリエントリへ変換する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #pragma once
 
 #include <array>
@@ -10,6 +21,7 @@
 
 namespace hudisk {
 
+// Human68k 18.3名とDOS 8.3名の変換モード。
 enum class Mode { Human68k, MsDos };
 
 struct NameStruct {
@@ -25,6 +37,7 @@ struct EntryInfo {
   u32 size = 0;
 };
 
+// UTF-8/CP932名とディレクトリエントリ間の変換・照合を行う。
 class NameCodec {
  public:
   explicit NameCodec(Mode mode);

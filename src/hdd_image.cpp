@@ -1,3 +1,14 @@
+//
+// HuDiskImage - hdd_image.cpp
+//
+// SASI rawイメージのHuman68kパーティション表とFAT16 BPBを解析する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "hdd_image.hpp"
 
 #include "disk_image.hpp"
@@ -7,6 +18,7 @@ namespace hudisk {
 
 namespace {
 
+// Human68kのパーティション表とBPBはビッグエンディアンの値を含む。
 u32 be24(const DiskImage& disk, u32 offset) {
   return (static_cast<u32>(disk.byte(offset)) << 16) |
          (static_cast<u32>(disk.byte(offset + 1)) << 8) |
@@ -32,6 +44,7 @@ struct Partition {
 };
 
 Partition read_partition(const DiskImage& disk, u32 number) {
+  // 先頭レコードにある管理領域を越えた後、16バイト単位で番号を引く。
   const u32 offset = layout::HDD_PARTITION_TABLE_OFFSET + 16 + (number - 1) * 16;
   Partition partition{be24(disk, offset + 9), be32(disk, offset + 12),
                       disk.byte(offset + 8)};
@@ -50,6 +63,7 @@ Partition read_partition(const DiskImage& disk, u32 number) {
 }  // namespace
 
 VolumeLayout hdd_volume(DiskImage& disk, u32 partition_number) {
+  // SASI全体の上限、パーティション範囲、FAT16の領域配置を順に検証する。
   if (partition_number == 0 || partition_number > layout::HDD_PARTITION_COUNT) {
     throw Error("partition number must be in the range 1..15");
   }

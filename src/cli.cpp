@@ -1,3 +1,14 @@
+//
+// HuDiskImage - cli.cpp
+//
+// コマンドラインオプション、イメージ形式の判定、コマンド実行をまとめる。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "cli.hpp"
 
 #include <charconv>
@@ -22,11 +33,13 @@ namespace hudisk::cli {
 
 namespace {
 
+// イメージ形式の判定に使う容量境界と識別子検査をまとめる。
 constexpr const char* USAGE =
     "usage: HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]";
 constexpr u32 HDD_DETECT_SIZE = 3'000'000;
 
 bool has_nhd_extension(const std::string& path) {
+  // ディレクトリ名ではなく末尾の拡張子だけをASCII大文字小文字無視で比べる。
   const usize separator = path.find_last_of("/\\");
   const usize dot = path.find_last_of('.');
   if (dot == std::string::npos || (separator != std::string::npos && dot < separator) ||
@@ -43,6 +56,7 @@ bool has_nhd_extension(const std::string& path) {
 }
 
 bool has_sasi_signature(const DiskImage& disk) {
+  // Human68kパーティションテーブルの先頭にある形式識別子を調べる。
   constexpr u32 offset = layout::HDD_PARTITION_TABLE_OFFSET;
   return disk.size() >= offset + 4 && disk.byte(offset) == 'X' &&
          disk.byte(offset + 1) == '6' && disk.byte(offset + 2) == '8' &&
@@ -57,6 +71,7 @@ int run(const std::vector<std::string>& arguments) {
     bool pc98 = false;
     std::optional<u32> partition;
     usize index = 0;
+    // IMAGEの前後に置かれたオプションを、同じ規則で一つずつ読む。
     const auto parse_option = [&]() {
       if (index >= arguments.size()) return false;
       const std::string& option = arguments[index];
@@ -94,11 +109,13 @@ int run(const std::vector<std::string>& arguments) {
     const std::string command = arguments[index++];
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
 
+    // 拡張子と明示指定でNHDを選び、それ以外はベタイメージの特徴で判定する。
     const bool pc98_image = pc98 || has_nhd_extension(image);
     DiskImage disk(image, true);
     const bool x68_image = !pc98_image &&
         (partition.has_value() || has_sasi_signature(disk) || disk.size() >= HDD_DETECT_SIZE);
     const bool hdd_image = pc98_image || x68_image;
+    // HDDのパーティション番号を省略した場合は先頭のパーティションを使う。
     if (hdd_image && !partition) partition = 1;
     if (partition && *partition > (pc98_image ? 16u : layout::HDD_PARTITION_COUNT)) {
       throw UsageError();

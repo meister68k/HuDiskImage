@@ -11,7 +11,7 @@ MINGW64_DIR := $(BUILD_DIR)/mingw64
 MINGW32_DIR := $(BUILD_DIR)/mingw32
 
 SRCS     := $(wildcard src/*.cpp)
-LIB_SRCS := $(filter-out src/main.cpp,$(SRCS))
+LIB_SRCS := $(filter-out src/HuDiskImage.cpp,$(SRCS))
 
 NATIVE_OBJS     := $(patsubst src/%.cpp,$(NATIVE_DIR)/obj/%.o,$(SRCS))
 NATIVE_LIB_OBJS := $(patsubst src/%.cpp,$(NATIVE_DIR)/obj/%.o,$(LIB_SRCS))

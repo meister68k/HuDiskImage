@@ -1,3 +1,14 @@
+//
+// HuDiskImage - file_system.hpp
+//
+// pathname解決、ディレクトリ操作、ファイル内容の読書きと削除を実装する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #pragma once
 
 #include <optional>
@@ -17,12 +28,14 @@ class Fat12;
 class Directory;
 class NameCodec;
 
+// pathname解決からファイル内容の読書きまでをまとめる高水準操作層。
 class FileSystem {
  public:
   FileSystem(DiskImage& disk, Fat12& fat, Directory& directory,
              const NameCodec& codec,
              VolumeLayout volume = layout::floppy_volume());
 
+  // 複数のディスク変更を一まとまりとして実行し、例外時に全体を戻す。
   template <typename F>
   void transaction(F&& body) {
     disk_.transaction(std::forward<F>(body));

@@ -1,3 +1,14 @@
+//
+// disk_image.cpp
+//
+// イメージファイルの読込み、境界検査付きバイト操作、変更内容の保存を行う。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "disk_image.hpp"
 
 #include <algorithm>
@@ -12,6 +23,7 @@
 
 namespace hudisk {
 
+// イメージ全体をメモリに保持し、範囲検査付きのバイト操作を提供する。
 DiskImage::DiskImage(const std::string& path_utf8, bool variable_size) : path_(path_utf8) {
   std::ifstream input(encoding::path_from_utf8(path_), std::ios::binary);
   if (!input) {
@@ -38,6 +50,7 @@ DiskImage::DiskImage(const std::string& path_utf8, bool variable_size) : path_(p
 }
 
 std::span<const u8> DiskImage::bytes(u32 offset, u32 length) const {
+  // 加算による範囲判定のオーバーフローを避けて読み出し範囲を確認する。
   if (offset > data_.size() || length > data_.size() - offset) {
     throw Error("image read out of range");
   }
@@ -52,6 +65,7 @@ u8 DiskImage::byte(u32 offset) const {
 }
 
 u16 DiskImage::u16_at(u32 offset) const {
+  // 共通の補助読出しはリトルエンディアンとし、別形式は個別に変換する。
   (void)bytes(offset, 2);
   return static_cast<u16>(static_cast<u16>(data_[offset]) |
                           static_cast<u16>(static_cast<u16>(data_[offset + 1]) << 8));
@@ -104,6 +118,7 @@ void DiskImage::fill(u32 offset, u32 length, u8 value) {
 }
 
 void DiskImage::copy(u32 source_offset, u32 dest_offset, u32 length) {
+  // コピー元とコピー先を先に検査し、範囲外アクセスを防ぐ。
   (void)bytes(source_offset, length);
   (void)bytes(dest_offset, length);
   std::copy(data_.begin() + source_offset,
@@ -113,6 +128,7 @@ void DiskImage::copy(u32 source_offset, u32 dest_offset, u32 length) {
 }
 
 void DiskImage::save() {
+  // 変更があった場合だけ、読み込んだイメージ全体を元のパスへ書き戻す。
   if (!dirty_) {
     return;
   }

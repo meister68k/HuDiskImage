@@ -1,3 +1,14 @@
+//
+// HuDiskImage - name_codec.cpp
+//
+// Human68k 18.3名とMS-DOS 8.3名をCP932のディレクトリエントリへ変換する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "name_codec.hpp"
 
 #include <algorithm>
@@ -12,6 +23,7 @@ namespace hudisk {
 
 namespace {
 
+// ディレクトリエントリの日時、クラスタ番号、ファイルサイズをLEで格納する。
 void put_u16(std::array<u8, layout::ENTRY_SIZE>& entry, usize offset, u16 value) {
   entry[offset] = static_cast<u8>(value & 0xFF);
   entry[offset + 1] = static_cast<u8>((value >> 8) & 0xFF);
@@ -101,6 +113,7 @@ std::string NameCodec::fold(std::string_view bytes) {
 }
 
 NameStruct NameCodec::encode(std::string_view utf8_name) const {
+  // UTF-8名をCP932へ変換後、モードごとの長さと禁止文字を検査して格納領域へ分ける。
   const std::string bytes = to_cp932(utf8_name);
   if (bytes.empty() || bytes == "." || bytes == "..") {
     throw Error("invalid filename");
@@ -146,6 +159,7 @@ NameStruct NameCodec::encode(std::string_view utf8_name) const {
 }
 
 EntryInfo NameCodec::decode(std::span<const u8> raw) const {
+  // 8.3名またはHuman68k拡張名を組み立て、共通の属性・サイズ情報も取り出す。
   const u8 attr = raw[11];
   std::string name8(reinterpret_cast<const char*>(raw.data()), 8);
   if (static_cast<u8>(name8[0]) == 0x05) {
@@ -186,6 +200,7 @@ NameStruct NameCodec::dot_struct(std::string_view name) const {
 
 std::array<u8, layout::ENTRY_SIZE> NameCodec::build_entry(
     const NameStruct& structure, u8 attr, u16 cluster, u32 size) const {
+  // 名前領域と標準ディレクトリエントリ項目を一つの32バイト列に組み立てる。
   std::array<u8, layout::ENTRY_SIZE> entry{};
   std::copy(structure.name8.begin(), structure.name8.end(), entry.begin());
   if (entry[0] == 0xE5) {

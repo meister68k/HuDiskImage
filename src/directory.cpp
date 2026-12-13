@@ -1,3 +1,14 @@
+//
+// HuDiskImage - directory.cpp
+//
+// FATディレクトリのスロット走査、名前検索、追加、削除を担当する。
+//
+// This program is marked CC0 1.0 Universal. To view a copy of this mark, visit https://creativecommons.org/publicdomain/zero/1.0/
+// このプログラムは、クリエイティブ・コモンズ CC0 1.0 Universal によるパブリックドメイン提供に準拠しています。
+//
+// 2026-12-14 programed by Meister with AIs
+//
+
 #include "directory.hpp"
 
 #include <array>
@@ -11,6 +22,7 @@
 
 namespace hudisk {
 
+// ルートディレクトリとサブディレクトリのエントリ位置をFATチェーンから求める。
 Directory::Directory(DiskImage& disk, Fat12& fat, const NameCodec& codec,
                      VolumeLayout volume)
     : disk_(disk), fat_(fat), codec_(codec), volume_(volume) {}
@@ -26,6 +38,7 @@ u32 Directory::volume_cluster_offset(u16 cluster) const {
 }
 
 std::vector<u32> Directory::slot_offsets(u16 dir_cluster) const {
+  // クラスタ0は固定ルート領域、それ以外はディレクトリのクラスタチェーンを指す。
   std::vector<u32> offsets;
   if (dir_cluster == 0) {
     offsets.reserve(volume_.root_entries);
@@ -67,6 +80,7 @@ DirEntry Directory::decode(u32 offset, std::span<const u8> raw) const {
 }
 
 std::vector<DirEntry> Directory::entries(u16 dir_cluster) const {
+  // 0x00以降は未使用領域なので、それ以降のスロット走査も終える。
   std::vector<DirEntry> result;
   for (u32 offset : slot_offsets(dir_cluster)) {
     const u8 first = disk_.byte(offset);
@@ -128,6 +142,7 @@ u32 Directory::add(u16 dir_cluster, const NameStruct& structure, u8 attr,
   }
 
   const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+  // 固定ルートが満杯なら、サブディレクトリ側だけ末尾クラスタを延長する。
   const u16 new_cluster = fat_.alloc(1).front();
   const u32 base = volume_cluster_offset(new_cluster);
   disk_.fill(base, cluster_size, 0);
