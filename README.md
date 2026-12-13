@@ -68,6 +68,7 @@ HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 | `mkdir` | `IMAGE mkdir DIR...` | ディレクトリを作成 |
 | `rmdir` | `IMAGE rmdir DIR...` | 空のディレクトリを削除 |
 | `rm` | `IMAGE rm PATH...` | ファイルを削除 |
+| `xdf2hdf` | `HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDへ追加 |
 
 ### オプション
 
@@ -90,6 +91,9 @@ HuDiskImage system.xdf put README.TXT
 # SASI HDDの第1パーティションを操作（番号省略時は1）
 HuDiskImage system.hdf ls
 HuDiskImage system.hdf --partition 2 ls
+
+# XDF内のファイル一式を既存HDDの第1パーティションへ追加
+HuDiskImage system.hdf xdf2hdf additional.xdf
 
 # PC-98 NHDイメージを操作
 HuDiskImage system.nhd ls

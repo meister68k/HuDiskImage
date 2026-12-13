@@ -177,6 +177,10 @@ EntryInfo NameCodec::decode(std::span<const u8> raw) const {
   EntryInfo info;
   info.name = extension.empty() ? body : body + "." + extension;
   info.attr = attr;
+  info.timestamp.time = static_cast<u16>(raw[22] |
+      (static_cast<u16>(raw[23]) << 8));
+  info.timestamp.date = static_cast<u16>(raw[24] |
+      (static_cast<u16>(raw[25]) << 8));
   info.cluster = static_cast<u16>(static_cast<u16>(raw[26]) |
                                   (static_cast<u16>(raw[27]) << 8));
   info.size = static_cast<u32>(raw[28]) |
@@ -199,7 +203,8 @@ NameStruct NameCodec::dot_struct(std::string_view name) const {
 }
 
 std::array<u8, layout::ENTRY_SIZE> NameCodec::build_entry(
-    const NameStruct& structure, u8 attr, u16 cluster, u32 size) const {
+    const NameStruct& structure, u8 attr, u16 cluster, u32 size,
+    std::optional<FatTimestamp> timestamp) const {
   // 名前領域と標準ディレクトリエントリ項目を一つの32バイト列に組み立てる。
   std::array<u8, layout::ENTRY_SIZE> entry{};
   std::copy(structure.name8.begin(), structure.name8.end(), entry.begin());
@@ -210,9 +215,9 @@ std::array<u8, layout::ENTRY_SIZE> NameCodec::build_entry(
   entry[11] = attr;
   std::copy(structure.extarea.begin(), structure.extarea.end(), entry.begin() + 12);
 
-  const FatTimestamp timestamp = fat_time_encode_now();
-  put_u16(entry, 22, timestamp.time);
-  put_u16(entry, 24, timestamp.date);
+  const FatTimestamp stored_timestamp = timestamp.value_or(fat_time_encode_now());
+  put_u16(entry, 22, stored_timestamp.time);
+  put_u16(entry, 24, stored_timestamp.date);
   put_u16(entry, 26, cluster);
   put_u32(entry, 28, size);
   return entry;

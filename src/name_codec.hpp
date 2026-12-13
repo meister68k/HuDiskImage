@@ -12,11 +12,13 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include "layout.hpp"
+#include "fat_time.hpp"
 #include "types.hpp"
 
 namespace hudisk {
@@ -33,6 +35,7 @@ struct NameStruct {
 struct EntryInfo {
   std::string name;
   u8 attr = 0;
+  FatTimestamp timestamp{};
   u16 cluster = 0;
   u32 size = 0;
 };
@@ -53,7 +56,8 @@ class NameCodec {
   NameStruct dot_struct(std::string_view name) const;
   std::array<u8, layout::ENTRY_SIZE> build_entry(const NameStruct& structure,
                                                  u8 attr, u16 cluster,
-                                                 u32 size) const;
+                                                 u32 size,
+                                                 std::optional<FatTimestamp> timestamp = std::nullopt) const;
 
  private:
   static void validate(std::string_view bytes);

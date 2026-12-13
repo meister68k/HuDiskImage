@@ -74,6 +74,8 @@ DirEntry Directory::decode(u32 offset, std::span<const u8> raw) const {
   entry.offset = offset;
   entry.name = info.name;
   entry.attr = info.attr;
+  entry.time = info.timestamp.time;
+  entry.date = info.timestamp.date;
   entry.cluster = info.cluster;
   entry.size = info.size;
   return entry;
@@ -127,11 +129,13 @@ std::optional<DirEntry> Directory::find(u16 dir_cluster,
 }
 
 u32 Directory::add(u16 dir_cluster, const NameStruct& structure, u8 attr,
-                   u16 cluster, u32 size) {
+                   u16 cluster, u32 size,
+                   std::optional<FatTimestamp> timestamp) {
   for (u32 offset : slot_offsets(dir_cluster)) {
     const u8 first = disk_.byte(offset);
     if (first == 0 || first == 0xE5) {
-      const auto entry = codec_.build_entry(structure, attr, cluster, size);
+      const auto entry = codec_.build_entry(structure, attr, cluster, size,
+                                            timestamp);
       disk_.write_bytes(offset, std::span<const u8>(entry));
       return offset;
     }
@@ -148,17 +152,23 @@ u32 Directory::add(u16 dir_cluster, const NameStruct& structure, u8 attr,
   disk_.fill(base, cluster_size, 0);
   const u16 previous = fat_.last(dir_cluster);
   fat_.write(previous, new_cluster);
-  const auto entry = codec_.build_entry(structure, attr, cluster, size);
+  const auto entry = codec_.build_entry(structure, attr, cluster, size,
+                                        timestamp);
   disk_.write_bytes(base, std::span<const u8>(entry));
   return base;
 }
 
-void Directory::update(u32 offset, u16 cluster, u32 size) {
-  const FatTimestamp timestamp = fat_time_encode_now();
+void Directory::update(u32 offset, u8 attr, u16 cluster, u32 size,
+                       FatTimestamp timestamp) {
+  disk_.set_byte(offset + 11, attr);
   disk_.set_u16(offset + 22, timestamp.time);
   disk_.set_u16(offset + 24, timestamp.date);
   disk_.set_u16(offset + 26, cluster);
   disk_.set_u32(offset + 28, size);
+}
+
+void Directory::update(u32 offset, u16 cluster, u32 size) {
+  update(offset, disk_.byte(offset + 11), cluster, size, fat_time_encode_now());
 }
 
 void Directory::mark_deleted(u32 offset) {

@@ -21,8 +21,10 @@
 
 #include "disk_image.hpp"
 #include "directory.hpp"
+#include "encoding.hpp"
 #include "error.hpp"
 #include "fat12.hpp"
+#include "fat_time.hpp"
 #include "layout.hpp"
 #include "name_codec.hpp"
 
@@ -216,8 +218,99 @@ void FileSystem::overwrite(const DirEntry& entry, std::string_view data) {
   // 新しいデータを確保してからエントリを差し替え、最後に旧チェーンを解放する。
   const u16 old_cluster = entry.cluster;
   const auto [cluster, size] = write_data(data);
-  directory_.update(entry.offset, cluster, size);
+  directory_.update(entry.offset, entry.attr, cluster, size, fat_time_encode_now());
   fat_.free_chain(old_cluster);
+}
+
+void FileSystem::import_xdf(const FileSystem& source) {
+  std::vector<u16> visited_source_directories;
+  import_directory(source, 0, 0, visited_source_directories);
+}
+
+void FileSystem::import_directory(const FileSystem& source, u16 source_cluster,
+                                  u16 destination_cluster,
+                                  std::vector<u16>& visited_source_directories) {
+  // XDFの各エントリをHuman68k名へ変換し、同名ディレクトリは再帰的にマージする。
+  if (source_cluster != 0) {
+    if (std::find(visited_source_directories.begin(),
+                  visited_source_directories.end(), source_cluster) !=
+        visited_source_directories.end()) {
+      throw Error("cyclic or shared XDF directory cluster");
+    }
+    visited_source_directories.push_back(source_cluster);
+    (void)source.fat_.chain(source_cluster);
+  }
+  std::vector<std::string> imported_names;
+  for (const DirEntry& source_entry : source.directory_.entries(source_cluster)) {
+    if (source_entry.volume() || source_entry.name == "." ||
+        source_entry.name == "..") {
+      continue;
+    }
+
+    const std::string utf8_name = encoding::utf8_from_cp932(source_entry.name);
+    const NameStruct name = codec_.encode(utf8_name);
+    const std::string cp932_name = codec_.to_cp932(utf8_name);
+    for (const std::string& imported_name : imported_names) {
+      if (codec_.match(imported_name, cp932_name)) {
+        throw Error("filename collision after conversion: " + utf8_name);
+      }
+    }
+    imported_names.push_back(cp932_name);
+    const auto destination_entry = directory_.find(destination_cluster, utf8_name);
+    const FatTimestamp timestamp{source_entry.time, source_entry.date};
+
+    if (source_entry.directory()) {
+      if (!source.fat_.valid(source_entry.cluster)) {
+        throw Error("invalid XDF directory cluster");
+      }
+      u16 child_cluster = 0;
+      if (destination_entry) {
+        if (!destination_entry->directory() || destination_entry->volume()) {
+          throw Error("file/directory name conflict: " + utf8_name);
+        }
+        child_cluster = destination_entry->cluster;
+      } else {
+        child_cluster = fat_.alloc(1).front();
+        const u32 child_offset = cluster_offset(child_cluster);
+        const u32 cluster_size = volume_.sector_size * volume_.sectors_per_cluster;
+        disk_.fill(child_offset, cluster_size, 0);
+        const auto dot = codec_.build_entry(codec_.dot_struct("."), 0x10,
+                                            child_cluster, 0);
+        const auto dotdot = codec_.build_entry(codec_.dot_struct(".."), 0x10,
+                                               destination_cluster, 0);
+        disk_.write_bytes(child_offset, std::span<const u8>(dot));
+        disk_.write_bytes(child_offset + layout::ENTRY_SIZE,
+                          std::span<const u8>(dotdot));
+        directory_.add(destination_cluster, name, source_entry.attr,
+                       child_cluster, 0, timestamp);
+      }
+
+      import_directory(source, source_entry.cluster, child_cluster,
+                       visited_source_directories);
+      if (destination_entry) {
+        directory_.update(destination_entry->offset, source_entry.attr,
+                          child_cluster, destination_entry->size, timestamp);
+      }
+      continue;
+    }
+
+    if (destination_entry &&
+        (destination_entry->directory() || destination_entry->volume())) {
+      throw Error("file/directory name conflict: " + utf8_name);
+    }
+
+    const std::string data = source.read(source_entry);
+    const auto [first_cluster, size] = write_data(data);
+    if (destination_entry) {
+      const u16 old_cluster = destination_entry->cluster;
+      directory_.update(destination_entry->offset, source_entry.attr,
+                        first_cluster, size, timestamp);
+      fat_.free_chain(old_cluster);
+    } else {
+      directory_.add(destination_cluster, name, source_entry.attr,
+                      first_cluster, size, timestamp);
+    }
+  }
 }
 
 void FileSystem::mkdir(std::string_view path) {

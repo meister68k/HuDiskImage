@@ -38,7 +38,10 @@ class Directory {
 
   // 空きスロットへ追加し、サブディレクトリが満杯ならFATチェーンを延長する。
   u32 add(u16 dir_cluster, const NameStruct& structure, u8 attr,
-          u16 cluster, u32 size);
+          u16 cluster, u32 size,
+          std::optional<FatTimestamp> timestamp = std::nullopt);
+  void update(u32 offset, u8 attr, u16 cluster, u32 size,
+              FatTimestamp timestamp);
   void update(u32 offset, u16 cluster, u32 size);
   void mark_deleted(u32 offset);
 

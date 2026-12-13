@@ -12,7 +12,7 @@ FD は XDF raw イメージ、X68000 HDD は Human68k パーティションテ�
 
 通常モードでは Human68k 固有の18.3形式を扱う。`--msdos` オプションを指定した場合は、ファイル名を8.3形式に制限し、MS-DOS 互換のディレクトリエントリを生成する。
 
-現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm` の7つとする。
+現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`xdf2hdf` の8つとする。
 
 サブディレクトリを含む pathname を扱う。
 
@@ -67,11 +67,30 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 | `mkdir` | `HuDiskImage [OPTIONS] IMAGE mkdir DIR...` | ディレクトリを作成する |
 | `rmdir` | `HuDiskImage [OPTIONS] IMAGE rmdir DIR...` | 空のディレクトリを削除する |
 | `rm` | `HuDiskImage [OPTIONS] IMAGE rm PATH...` | 通常ファイルを削除する |
+| `xdf2hdf` | `HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDパーティションへ追加する |
 
 - オプションは IMAGE の前後どちらでも指定できるが、コマンド名より前に指定する。
 - HDD 操作では `--partition N` を省略すると第1パーティションを対象とする。
 - `ls`、`get`、`cat` は読み取り専用で開く。
-- `put`、`mkdir`、`rmdir`、`rm` は書き込み可能で開く。
+- `put`、`mkdir`、`rmdir`、`rm`、`xdf2hdf` は書き込み可能で開く。
+
+### 2.4 xdf2hdf
+
+```sh
+HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE
+```
+
+既存のX68000 SASI HDDイメージ内のHuman68k FAT16パーティションへ、XDFイメージ内のファイルとディレクトリを再帰的に書き込む。HDDイメージやパーティションは新規作成せず、フォーマットもしない。対象パーティションは`--partition N`で指定し、省略時は第1パーティションとする。PC-98 HDDは対象外とする。
+
+XDFは読み取り専用とし、HuDiskImageが対応する標準X68000 2HD XDFイメージを入力とする。入力形式は拡張子ではなくイメージの内容から検査する。XDFのファイル名、サブディレクトリ構造、ファイル内容、FAT日時、FAT属性をHDDへ引き継ぐ。日時はディレクトリエントリに記録された値を維持し、属性は読み取り専用、隠し、システム、ディレクトリ、アーカイブの各ビットを維持する。ボリュームラベルエントリはファイルではないためコピーしない。
+
+コピー先は既存のルートディレクトリとする。コピー元に存在しないコピー先のエントリは削除しない。同名のファイルは内容を上書きし、日時と属性もコピー元の値に置き換える。同名のディレクトリは再帰的にマージし、そのディレクトリエントリの日時と属性もコピー元の値に置き換える。ファイルとディレクトリの種別が衝突する場合はエラーとする。
+
+コマンド全体を一つの書き込み操作として扱う。コピー元の読み込み、名前変換、コピー先の空き容量またはディレクトリエントリ不足などで失敗した場合、変更を保存せず終了する。成功時に一度だけイメージへ保存する。容量超過、破損したFAT12チェーン、非対応のXDF構造はエラーとする。
+
+通常のHuman68kモードのファイル名規則を使う。`--msdos`指定時は8.3形式の制約とASCII大文字変換を適用し、変換後に名前が衝突する場合や名前を表現できない場合はエラーとする。
+
+`--pc98`は指定できない。
 
 ## 3. pathname とファイル名
 
@@ -710,6 +729,7 @@ PC-98 のディレクトリエントリは標準 DOS の32バイト形式とし�
 - 無圧縮の標準 XDF ベタイメージ、Human68k パーティションテーブルを持つ raw SASI HDD イメージ、および PC-98 NHD HDD イメージに対応する。
 - FD は標準2HD 1.2MB以外のディスク形式を対象外とする。
 - X68000 SASI HDD イメージは40MB相当 (最大 `0x27930` 個の256バイトレコード) 以下に限る。
+- `xdf2hdf`の入力は標準X68000 2HD XDF、出力先は既存のHuman68k SASI HDDのFAT16パーティションに限る。新しいHDDイメージやパーティションの作成、フォーマットは行わない。
 - X68000 HDD では指定された単一パーティション内の Human68k FAT16 のみを扱う。パーティション番号の省略時は第1パーティションとする。
 - PC-98 HDD はNHD形式、512バイトセクタ、FAT16の組み合わせに限る。raw、HDI、THD、VHD、SLH、HDD、HDN形式には対応しない。
 - PC-98 HDD では指定された単一のPC-98パーティションを扱う。パーティション番号の省略時は第1パーティションとする。
@@ -768,6 +788,7 @@ HuDiskImage --msdos system.xdf rmdir Documents
 HuDiskImage --partition 1 system.hdf ls
 HuDiskImage --partition 1 system.hdf put README.TXT
 HuDiskImage --partition 1 system.hdf get README.TXT
+HuDiskImage --partition 1 system.hdf xdf2hdf additional.xdf
 
 # PC-98 NHD HDD のパーティション1を操作
 HuDiskImage --pc98 --partition 1 system.nhd ls

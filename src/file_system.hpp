@@ -56,6 +56,7 @@ class FileSystem {
 
   void create_or_overwrite(u16 parent_cluster, const std::string& name,
                            std::string_view data);
+  void import_xdf(const FileSystem& source);
   void create(u16 parent_cluster, const std::string& name, std::string_view data);
   void overwrite(const DirEntry& entry, std::string_view data);
 
@@ -66,6 +67,9 @@ class FileSystem {
  private:
   std::pair<u16, u32> write_data(std::string_view data);
   u32 cluster_offset(u16 cluster) const;
+  void import_directory(const FileSystem& source, u16 source_cluster,
+                        u16 destination_cluster,
+                        std::vector<u16>& visited_source_directories);
 
   DiskImage& disk_;
   Fat12& fat_;

@@ -22,6 +22,8 @@ struct DirEntry {
   u32 offset = 0;
   std::string name;
   u8 attr = 0;
+  u16 time = 0;
+  u16 date = 0;
   u16 cluster = 0;
   u32 size = 0;
 
