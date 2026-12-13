@@ -28,6 +28,7 @@
 #include "layout.hpp"
 #include "name_codec.hpp"
 #include "pc98_image.hpp"
+#include "version.hpp"
 
 namespace hudisk::cli {
 
@@ -67,6 +68,12 @@ bool has_sasi_signature(const DiskImage& disk) {
 
 int run(const std::vector<std::string>& arguments) {
   try {
+    // バージョン表示はイメージやサブコマンドを必要としない単独オプション。
+    if (arguments.size() == 1 && arguments.front() == "--version") {
+      std::cout << "HuDiskImage " << HUDISK_VERSION << "\n";
+      return 0;
+    }
+
     bool msdos = false;
     bool pc98 = false;
     std::optional<u32> partition;

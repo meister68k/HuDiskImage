@@ -9,8 +9,6 @@
 // 2026-12-14 programed by Meister with AIs
 //
 
-#define UNLZH_VERSION "0.9"
-
 #include <string>
 #include <vector>
 

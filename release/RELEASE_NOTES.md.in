@@ -1,0 +1,23 @@
+# HuDiskImage @VERSION@
+
+Command-line tool for managing files in X68000 and PC-9801 disk images.
+
+## Downloads
+
+- `HuDiskImage-@VERSION@-linux-x86_64`: Linux x86_64 command-line executable.
+- `HuDiskImage-@VERSION@-windows-x86_64.exe`: Windows x86_64 command-line executable built with MinGW-w64 UCRT.
+- `HuDiskImage-@VERSION@-windows-i686.exe`: Windows 32-bit command-line executable built with MinGW-w64.
+- `HuDiskImage-@VERSION@-source.tar.gz`: source code, tests, README, specification, and license.
+- `SHA256SUMS.txt`: SHA-256 checksums for the three executable files in this release package.
+
+## Features
+
+- List, add, extract, display, and remove files; create and remove directories.
+- X68000 XDF floppy images and SASI HDD images with Human68k FAT16 partitions.
+- PC-9801 NHD HDD images with FAT16 partitions.
+- Automatic image-type detection and first-partition selection by default.
+- Human68k 18.3 names and MS-DOS-compatible 8.3 names.
+
+See `README.md` for usage and `HuDiskImage_spec.md` for detailed behavior and format limitations.
+
+This program is marked CC0 1.0 Universal. See `LICENSE`.
