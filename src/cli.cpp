@@ -11,6 +11,7 @@
 
 #include "cli.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <exception>
 #include <iostream>
@@ -38,6 +39,32 @@ namespace {
 constexpr const char* USAGE =
     "usage: HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]";
 constexpr u32 HDD_DETECT_SIZE = 3'000'000;
+
+void print_help() {
+  std::cout << "HuDiskImage " << HUDISK_VERSION << "\n"
+            << "使い方:\n"
+            << "  HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]\n\n"
+            << "オプション（IMAGEの前後、COMMANDより前に指定）:\n"
+            << "  --msdos          MS-DOS互換の8.3ファイル名を使用\n"
+            << "  --pc98           IMAGEをPC-98 NHD HDDとして扱う\n"
+            << "  --partition N    HDDの対象パーティションを選択（既定値: 1）\n"
+            << "  --version        バージョンを表示\n"
+            << "  --help           このヘルプを表示\n\n"
+            << "コマンド:\n"
+            << "  ls [DIR]                  ディレクトリ内容を表示（省略時はルート）\n"
+            << "  put FILE [IMAGE_PATH]     ファイルを追加・上書き\n"
+            << "  get PATH [DEST]           ファイルを取り出す\n"
+            << "  cat PATH...               ファイル内容を標準出力へ出力\n"
+            << "  mkdir DIR...              ディレクトリを作成\n"
+            << "  rmdir DIR...              空のディレクトリを削除\n"
+            << "  rm PATH...                ファイルを削除\n"
+            << "  format                    X68000 SASIパーティションをFAT16で初期化（内容消去）\n"
+            << "  xdf2hdf XDF_IMAGE         XDF内容を既存SASI HDDへ追加\n\n"
+            << "使用例:\n"
+            << "  HuDiskImage disk.xdf ls\n"
+            << "  HuDiskImage --partition 1 disk.hdf format\n"
+            << "  HuDiskImage disk.hdf xdf2hdf floppy.xdf\n";
+}
 
 bool has_nhd_extension(const std::string& path) {
   // ディレクトリ名ではなく末尾の拡張子だけをASCII大文字小文字無視で比べる。
@@ -68,6 +95,12 @@ bool has_sasi_signature(const DiskImage& disk) {
 
 int run(const std::vector<std::string>& arguments) {
   try {
+    // ヘルプは引数なし、または引数列のどこかに明示された場合に表示する。
+    if (arguments.empty() ||
+        std::find(arguments.begin(), arguments.end(), "--help") != arguments.end()) {
+      print_help();
+      return 0;
+    }
     // バージョン表示はイメージやサブコマンドを必要としない単独オプション。
     if (arguments.size() == 1 && arguments.front() == "--version") {
       std::cout << "HuDiskImage " << HUDISK_VERSION << "\n";
