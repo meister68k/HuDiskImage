@@ -16,6 +16,7 @@
 #include <exception>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include "fat12.hpp"
 #include "file_system.hpp"
 #include "hdd_image.hpp"
+#include "host_fs.hpp"
 #include "layout.hpp"
 #include "name_codec.hpp"
 #include "pc98_image.hpp"
@@ -59,11 +61,13 @@ void print_help() {
             << "  rmdir DIR...              空のディレクトリを削除\n"
             << "  rm PATH...                ファイルを削除\n"
             << "  format                    X68000 SASIパーティションをFAT16で初期化（内容消去）\n"
-            << "  xdf2hdf XDF_IMAGE         XDF内容を既存SASI HDDへ追加\n\n"
+            << "  xdf2hdf XDF_IMAGE         XDF内容を既存HDDへ追加\n"
+            << "  mbr IPL_FILE              先頭1024バイトへIPLを書き込む（XDF／SASI HDD）\n\n"
             << "使用例:\n"
             << "  HuDiskImage disk.xdf ls\n"
             << "  HuDiskImage --partition 1 disk.hdf format\n"
-            << "  HuDiskImage disk.hdf xdf2hdf floppy.xdf\n";
+            << "  HuDiskImage disk.hdf xdf2hdf floppy.xdf\n"
+            << "  HuDiskImage disk.hdf mbr ipl.bin\n";
 }
 
 bool has_nhd_extension(const std::string& path) {
@@ -89,6 +93,17 @@ bool has_sasi_signature(const DiskImage& disk) {
   return disk.size() >= offset + 4 && disk.byte(offset) == 'X' &&
          disk.byte(offset + 1) == '6' && disk.byte(offset + 2) == '8' &&
          disk.byte(offset + 3) == 'K';
+}
+
+void write_ipl(DiskImage& disk, const std::string& path_utf8) {
+  // IPLは先頭1024バイト固定とし、読み込み後に一括して書き戻す。
+  const std::string data = host_fs::read(path_utf8);
+  if (data.size() != layout::IPL_SIZE) {
+    throw Error("IPL file must be exactly 1024 bytes");
+  }
+  const Bytes ipl(data.begin(), data.end());
+  disk.transaction([&] { disk.write_bytes(0, std::span<const u8>(ipl)); });
+  disk.save();
 }
 
 }  // namespace
@@ -149,6 +164,7 @@ int run(const std::vector<std::string>& arguments) {
     const std::string command = arguments[index++];
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
     if ((command == "xdf2hdf" && command_args.size() != 1) ||
+        (command == "mbr" && command_args.size() != 1) ||
         (command == "format" && !command_args.empty())) {
       throw UsageError();
     }
@@ -159,6 +175,16 @@ int run(const std::vector<std::string>& arguments) {
     const bool x68_image = !pc98_image &&
         (partition.has_value() || has_sasi_signature(disk) || disk.size() >= HDD_DETECT_SIZE);
     const bool hdd_image = pc98_image || x68_image;
+    if (command == "mbr") {
+      if (pc98_image) {
+        throw Error("mbr does not support PC-98 NHD images");
+      }
+      if (disk.size() != layout::IMAGE_SIZE && !has_sasi_signature(disk)) {
+        throw Error("mbr requires an XDF or X68000 SASI HDD image");
+      }
+      write_ipl(disk, command_args.front());
+      return 0;
+    }
     if (command == "xdf2hdf" && !hdd_image) {
       throw Error("xdf2hdf requires an existing HDD image");
     }

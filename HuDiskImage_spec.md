@@ -12,7 +12,7 @@ FD は XDF raw イメージ、X68000 HDD は Human68k パーティションテ�
 
 通常モードでは Human68k 固有の18.3形式を扱う。`--msdos` オプションを指定した場合は、ファイル名を8.3形式に制限し、MS-DOS 互換のディレクトリエントリを生成する。
 
-現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf` の9つとする。
+現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr` の10個とする。
 
 サブディレクトリを含む pathname を扱う。
 
@@ -70,11 +70,12 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 | `rm` | `HuDiskImage [OPTIONS] IMAGE rm PATH...` | 通常ファイルを削除する |
 | `format` | `HuDiskImage [OPTIONS] HDD_IMAGE format` | 選択したHuman68kパーティションをFAT16で初期化する |
 | `xdf2hdf` | `HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDパーティションへ追加する |
+| `mbr` | `HuDiskImage [OPTIONS] IMAGE mbr IPL_FILE` | 先頭1024バイトへIPLを書き込む |
 
 - オプションは IMAGE の前後どちらでも指定できるが、コマンド名より前に指定する。
 - HDD 操作では `--partition N` を省略すると第1パーティションを対象とする。
 - `ls`、`get`、`cat` は読み取り専用で開く。
-- `put`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf` は書き込み可能で開く。
+- `put`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr` は書き込み可能で開く。
 
 ### 2.4 format
 
@@ -105,6 +106,16 @@ XDFは読み取り専用とし、HuDiskImageが対応する標準X68000 2HD XDF�
 コピー先がX68000 SASI HDDの場合は通常のHuman68kモードのファイル名規則を使う。`--msdos`指定時は8.3形式の制約とASCII大文字変換を適用し、変換後に名前が衝突する場合や名前を表現できない場合はエラーとする。
 
 コピー先がPC-98 NHD HDDの場合は8.3形式の制約とASCII大文字変換を適用する。PC-98 HDDを対象にする場合は`.NHD`拡張子または`--pc98`で指定する。
+
+### 2.6 mbr
+
+```sh
+HuDiskImage [OPTIONS] IMAGE mbr IPL_FILE
+```
+
+XDFまたはX68000 SASI HDDイメージの先頭1024バイトへ、IPL_FILEの内容を書き込む。IPL_FILEは1024バイトちょうどでなければならない。XDFではブートセクタ、SASI HDDではIPL領域を上書きする。FAT、パーティション、その他の領域は変更しない。PC-98 NHDは対象外とする。
+
+対象パーティションの選択、FAT構造の検査、パーティションのフォーマットは行わない。`--partition`と`--msdos`は動作に影響しない。IPL_FILEの読み込みまたはサイズ検査に失敗した場合はイメージを変更しない。成功時に一度だけイメージへ保存する。
 
 ## 3. pathname とファイル名
 
@@ -251,7 +262,7 @@ FD の対象は標準的な X68000 2HD フロッピーディスクの XDF ベタ
 
 BPB の有無や内容に依存せず、標準 XDF の固定レイアウトを使用する。
 
-ブートセクタの IPL 領域は読み書きしない。
+通常のファイル操作ではブートセクタの IPL 領域を読み書きしない。`mbr` コマンドだけが先頭1024バイトの IPL 領域を書き込む。
 
 上記の構造と一致しないイメージはエラーとする。
 
@@ -744,6 +755,7 @@ PC-98 のディレクトリエントリは標準 DOS の32バイト形式とし�
 - FD は標準2HD 1.2MB以外のディスク形式を対象外とする。
 - X68000 SASI HDD イメージは40MB相当 (最大 `0x27930` 個の256バイトレコード) 以下に限る。
 - `xdf2hdf`の入力は標準X68000 2HD XDF、出力先は既存のX68000 SASI HDDまたはPC-98 NHD HDDのFAT16パーティションに限る。新しいHDDイメージやパーティションの作成、フォーマットは行わない。
+- `mbr`の対象はXDFとX68000 SASI HDDに限る。PC-98 NHDは対象外とする。IPL_FILEは1024バイトちょうどでなければならない。
 - X68000 HDD では指定された単一パーティション内の Human68k FAT16 のみを扱う。パーティション番号の省略時は第1パーティションとする。
 - PC-98 HDD はNHD形式、512バイトセクタ、FAT16の組み合わせに限る。raw、HDI、THD、VHD、SLH、HDD、HDN形式には対応しない。
 - PC-98 HDD では指定された単一のPC-98パーティションを扱う。パーティション番号の省略時は第1パーティションとする。
@@ -806,6 +818,10 @@ HuDiskImage --partition 1 system.hdf xdf2hdf additional.xdf
 
 # 第1パーティションをFAT16で初期化（既存内容は消去）
 HuDiskImage --partition 1 system.hdf format
+
+# 先頭1024バイトへIPLを書き込む（XDF／SASI HDD）
+HuDiskImage system.hdf mbr ipl.bin
+HuDiskImage system.xdf mbr ipl.bin
 
 # PC-98 NHD HDD のパーティション1を操作
 HuDiskImage --pc98 --partition 1 system.nhd ls

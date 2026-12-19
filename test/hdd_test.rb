@@ -248,11 +248,19 @@ end
 def test_sasi_hdd(tmp)
   path = File.join(tmp, "sasi.hdf")
   make_sasi(path)
-  ipl_pattern = sdata(1024, 21)
-  File.open(path, "r+b") do |file|
-    file.write(ipl_pattern)
-  end
   table_before = File.binread(path, 256, 1024)
+  ipl_pattern = sdata(1024, 21)
+  ipl_host = File.join(tmp, "sasi_ipl.bin")
+  File.binwrite(ipl_host, ipl_pattern)
+
+  _out, err, status = run_image(path, "mbr", ipl_host)
+  check("mbr unformatted SASI exits 0") { status.exitstatus == 0 && err.empty? }
+  check("mbr writes SASI IPL") { File.binread(path, 1024) == ipl_pattern }
+  check("mbr keeps SASI partition table") do
+    File.binread(path, 256, 1024) == table_before
+  end
+  _out, _err, status = run_image(path, "mbr")
+  check("mbr SASI without IPL exits 2") { status.exitstatus == 2 }
 
   _out, _err, status = run_image(path, "ls")
   check("unformatted SASI ls exits 1") { status.exitstatus == 1 }
@@ -339,6 +347,20 @@ end
 def test_pc98_hdd(tmp)
   path = File.join(tmp, "pc98.nhd")
   make_pc98(path)
+
+  ipl_host = File.join(tmp, "pc98_ipl.bin")
+  File.binwrite(ipl_host, sdata(1024, 20))
+  before = Digest::SHA256.file(path).hexdigest
+  _out, err, status = run_image(path, "mbr", ipl_host)
+  check("mbr rejects PC-98 HDD") { status.exitstatus == 1 }
+  check("mbr PC-98 rejection message") { err.include?("PC-98") }
+  check("mbr PC-98 rejection leaves image unchanged") do
+    Digest::SHA256.file(path).hexdigest == before
+  end
+  _out, err, status = run_raw("--pc98", path, "mbr", ipl_host)
+  check("mbr rejects explicit --pc98") do
+    status.exitstatus == 1 && err.include?("PC-98")
+  end
 
   out, _err, status = run_image(path, "ls")
   check("NHD extension auto-detect") do

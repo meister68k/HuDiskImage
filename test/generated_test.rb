@@ -111,6 +111,39 @@ Dir.mktmpdir("hudisk_generated") do |tmp|
   check("IPL area preserved") { built.boot_bytes(1024) == pattern }
 
   img = blank(tmp)
+  seed = XdfBuilder.new
+  seed.boot_pattern(sdata(2048, 22))
+  seed.write(img)
+  tail = XdfBuilder.load(img).data.byteslice(1024, 1024)
+  ipl_data = sdata(1024, 23)
+  ipl_host = File.join(tmp, "IPL.BIN")
+  File.binwrite(ipl_host, ipl_data)
+  _out, err, st = run(img, "mbr", ipl_host)
+  check("mbr exits 0") { st.exitstatus == 0 && err.empty? }
+  built = XdfBuilder.load(img)
+  check("mbr writes XDF IPL") { built.boot_bytes(1024) == ipl_data }
+  check("mbr leaves XDF bytes after IPL") do
+    built.data.byteslice(1024, 1024) == tail
+  end
+
+  [1023, 1025].each do |size|
+    img = blank(tmp)
+    bad_host = File.join(tmp, "BAD#{size}.BIN")
+    File.binwrite(bad_host, sdata(size, 24))
+    before = Digest::SHA256.file(img).hexdigest
+    _out, err, st = run(img, "mbr", bad_host)
+    check("mbr rejects #{size}-byte IPL") { st.exitstatus == 1 }
+    check("mbr reports IPL size #{size}") { err.include?("exactly 1024 bytes") }
+    check("mbr size failure leaves image unchanged #{size}") do
+      Digest::SHA256.file(img).hexdigest == before
+    end
+  end
+
+  img = blank(tmp)
+  _out, _err, st = run(img, "mbr", File.join(tmp, "missing-ipl.bin"))
+  check("mbr missing IPL exits 1") { st.exitstatus == 1 }
+
+  img = blank(tmp)
   lower = File.join(tmp, "readme.txt")
   File.binwrite(lower, sdata(10, 1))
   _o, _e, st = run_msdos(img, "put", lower)
@@ -343,6 +376,10 @@ Dir.mktmpdir("hudisk_generated") do |tmp|
   check("no arguments shows help") { out.include?("HuDiskImage") && err.empty? }
   _o, _e, st = run_raw(img, "bogus")
   check("unknown command exit 2") { st.exitstatus == 2 }
+  _o, _e, st = run_raw(img, "mbr")
+  check("mbr without IPL exit 2") { st.exitstatus == 2 }
+  _o, _e, st = run_raw(img, "mbr", "a", "b")
+  check("mbr with extra arguments exit 2") { st.exitstatus == 2 }
   _o, _e, st = run(img, "ls", "NOPE")
   check("missing path exit 1") { st.exitstatus == 1 }
   _o, _e, st = run(img, "put", File.join(tmp, "no-such-file"))

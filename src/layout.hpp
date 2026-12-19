@@ -19,6 +19,7 @@ namespace hudisk::layout {
 inline constexpr u32 SECTOR_SIZE  = 1024;
 inline constexpr u32 SECTOR_COUNT = 1232;
 inline constexpr u32 IMAGE_SIZE   = 1'261'568;
+inline constexpr u32 IPL_SIZE     = 1024;
 
 inline constexpr u32 FAT1_START   = 1;
 inline constexpr u32 FAT2_START   = 3;
