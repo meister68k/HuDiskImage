@@ -96,6 +96,7 @@ HuDiskImage system.hdf --partition 2 ls
 
 # XDF内のファイル一式を既存HDDの第1パーティションへ追加
 HuDiskImage system.hdf xdf2hdf additional.xdf
+HuDiskImage system.nhd xdf2hdf additional.xdf
 
 # パーティション1をFAT16で初期化（既存内容は消去）
 HuDiskImage system.hdf format

@@ -180,7 +180,7 @@ class XdfBuilder
     end
   end
 
-  def build_entry(struct, attr:, cluster:, size:, deleted: false)
+  def build_entry(struct, attr:, cluster:, size:, deleted: false, time: 0, date: 0)
     name8 = struct[:name8].b.dup
     name8.setbyte(0, 0x05) if name8.getbyte(0) == 0xE5
     entry = "\x00".b * ENTRY_SIZE
@@ -188,6 +188,8 @@ class XdfBuilder
     entry[8, 3] = struct[:ext3].b
     entry.setbyte(11, attr)
     entry[12, 10] = struct[:extarea].b
+    entry[22, 2] = [time].pack("v")
+    entry[24, 2] = [date].pack("v")
     entry[26, 2] = [cluster].pack("v")
     entry[28, 4] = [size].pack("V")
     entry.setbyte(0, 0xE5) if deleted
@@ -224,6 +226,69 @@ class XdfBuilder
     index = first_free_root
     set_root_raw(index, build_entry(struct, attr: 0x10, cluster: cluster, size: 0, deleted: deleted))
     [index, cluster]
+  end
+
+  def dir_slot_offsets(parent_cluster)
+    if parent_cluster.zero?
+      (0...ROOT_ENTRIES).map { |index| root_offset(index) }
+    else
+      offsets = []
+      cluster = parent_cluster
+      seen = {}
+      while cluster >= 2 && cluster <= MAX_CLUSTER && !seen[cluster]
+        seen[cluster] = true
+        base = cluster_offset(cluster)
+        (SECTOR_SIZE / ENTRY_SIZE).times do |index|
+          offsets << base + index * ENTRY_SIZE
+        end
+        next_cluster = fat(cluster)
+        break unless next_cluster >= 2 && next_cluster <= 0xFF6
+        cluster = next_cluster
+      end
+      offsets
+    end
+  end
+
+  def first_free_slot(parent_cluster)
+    dir_slot_offsets(parent_cluster).each do |offset|
+      first = @data.getbyte(offset)
+      return offset if first.zero? || first == 0xE5
+    end
+    raise "directory full"
+  end
+
+  def add_file(parent_cluster, name, bytes, attr: 0x20, msdos: false,
+               deleted: false, time: 0, date: 0)
+    bytes = bytes.b
+    count = (bytes.bytesize + SECTOR_SIZE - 1) / SECTOR_SIZE
+    clusters = alloc(count)
+    write_chain(clusters, bytes) unless clusters.empty?
+    struct = encode_name(name, msdos: msdos)
+    offset = first_free_slot(parent_cluster)
+    @data[offset, ENTRY_SIZE] = build_entry(
+      struct, attr: attr, cluster: clusters.first || 0, size: bytes.bytesize,
+      deleted: deleted, time: time, date: date
+    )
+    offset
+  end
+
+  def add_dir(parent_cluster, name, msdos: false, deleted: false,
+              attr: 0x10, time: 0, date: 0)
+    cluster = alloc(1).first
+    buffer = "\x00".b * SECTOR_SIZE
+    buffer[0, ENTRY_SIZE] = build_entry(
+      dot_struct("."), attr: 0x10, cluster: cluster, size: 0, time: time, date: date
+    )
+    buffer[ENTRY_SIZE, ENTRY_SIZE] = build_entry(
+      dot_struct(".."), attr: 0x10, cluster: parent_cluster, size: 0, time: time, date: date
+    )
+    @data[cluster_offset(cluster), SECTOR_SIZE] = buffer
+    struct = encode_name(name, msdos: msdos)
+    offset = first_free_slot(parent_cluster)
+    @data[offset, ENTRY_SIZE] = build_entry(
+      struct, attr: attr, cluster: cluster, size: 0, deleted: deleted, time: time, date: date
+    )
+    [offset, cluster]
   end
 
   def add_volume_label(name, msdos: false)

@@ -159,8 +159,8 @@ int run(const std::vector<std::string>& arguments) {
     const bool x68_image = !pc98_image &&
         (partition.has_value() || has_sasi_signature(disk) || disk.size() >= HDD_DETECT_SIZE);
     const bool hdd_image = pc98_image || x68_image;
-    if (command == "xdf2hdf" && (!x68_image || pc98_image)) {
-      throw Error("xdf2hdf requires an existing X68000 SASI HDD image");
+    if (command == "xdf2hdf" && !hdd_image) {
+      throw Error("xdf2hdf requires an existing HDD image");
     }
     // HDDのパーティション番号を省略した場合は先頭のパーティションを使う。
     if (hdd_image && !partition) partition = 1;
@@ -194,8 +194,10 @@ int run(const std::vector<std::string>& arguments) {
     if (command == "xdf2hdf") {
       DiskImage source_disk(command_args.front());
       Fat12 source_fat(source_disk);
-      Directory source_directory(source_disk, source_fat, codec);
-      FileSystem source_file_system(source_disk, source_fat, source_directory, codec);
+      const NameCodec source_codec(Mode::Human68k);
+      Directory source_directory(source_disk, source_fat, source_codec);
+      FileSystem source_file_system(source_disk, source_fat, source_directory,
+                                    source_codec);
       file_system.transaction([&] { file_system.import_xdf(source_file_system); });
       file_system.flush();
       return 0;

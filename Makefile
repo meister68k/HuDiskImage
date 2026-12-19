@@ -100,6 +100,7 @@ $(WIN32_DIR)/obj/%.o: src/%.cpp
 test: $(HOST_PROGRAM) $(HOST_TEST_PROGRAM)
 	$(HOST_TEST_PROGRAM)
 	HUDISK_BIN=$(abspath $(HOST_PROGRAM)) $(RUBY) test/generated_test.rb
+	HUDISK_BIN=$(abspath $(HOST_PROGRAM)) $(RUBY) test/hdd_test.rb
 	HUDISK_BIN=$(abspath $(HOST_PROGRAM)) $(RUBY) test/smoke_test.rb
 
 check-types:
