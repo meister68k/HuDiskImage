@@ -2,14 +2,16 @@
 
 require "open3"
 require "tmpdir"
-require "rbconfig"
 require "digest"
 require_relative "xdf_builder"
 
 ROOT = File.expand_path("..", __dir__)
-EXTERNAL_TOOL = ENV["HUDISK_BIN"]
-TOOL = EXTERNAL_TOOL || File.join(ROOT, "ruby", "HuDiskImage.rb")
+TOOL = ENV["HUDISK_BIN"] || File.join(ROOT, "build", "host", "HuDiskImage")
 SECTOR = XdfBuilder::SECTOR_SIZE
+
+unless File.file?(TOOL)
+  abort "FAIL: tool not found: #{TOOL} (run make host or set HUDISK_BIN)"
+end
 
 $checks = 0
 $failures = 0
@@ -28,11 +30,7 @@ rescue => e
 end
 
 def run_raw(*args)
-  if EXTERNAL_TOOL
-    Open3.capture3(TOOL, *args)
-  else
-    Open3.capture3(RbConfig.ruby, TOOL, *args)
-  end
+  Open3.capture3(TOOL, *args)
 end
 
 def run(image, *args)
@@ -340,9 +338,9 @@ Dir.mktmpdir("hudisk_generated") do |tmp|
   check("get directory message") { err.include?("is a directory") }
 
   img = blank(tmp)
-  _o, err, st = run_raw
-  check("no arguments exit 2") { st.exitstatus == 2 }
-  check("no arguments usage") { err.include?("usage:") }
+  out, err, st = run_raw
+  check("no arguments exits 0") { st.exitstatus == 0 }
+  check("no arguments shows help") { out.include?("HuDiskImage") && err.empty? }
   _o, _e, st = run_raw(img, "bogus")
   check("unknown command exit 2") { st.exitstatus == 2 }
   _o, _e, st = run(img, "ls", "NOPE")
