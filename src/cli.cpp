@@ -18,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "commands.hpp"
@@ -62,7 +63,8 @@ void print_help() {
             << "  rm PATH...                ファイルを削除\n"
             << "  format                    X68000 SASIパーティションをFAT16で初期化（内容消去）\n"
             << "  xdf2hdf XDF_IMAGE         XDF内容を既存HDDへ追加\n"
-            << "  mbr IPL_FILE              先頭1024バイトへIPLを書き込む（XDF／SASI HDD）\n\n"
+            << "  mbr IPL_FILE              先頭1024バイトへIPLを書き込む（XDF／SASI HDD）\n"
+            << "  _b_read START [LENGTH]    指定セクタをバイナリで標準出力へ出力\n\n"
             << "使用例:\n"
             << "  HuDiskImage disk.xdf ls\n"
             << "  HuDiskImage --partition 1 disk.hdf format\n"
@@ -104,6 +106,48 @@ void write_ipl(DiskImage& disk, const std::string& path_utf8) {
   const Bytes ipl(data.begin(), data.end());
   disk.transaction([&] { disk.write_bytes(0, std::span<const u8>(ipl)); });
   disk.save();
+}
+
+u32 parse_number(std::string_view text) {
+  // 0x接頭辞があれば16進数、それ以外は10進数として読み取る。
+  const bool hexadecimal = text.size() > 2 && text[0] == '0' &&
+                           (text[1] == 'x' || text[1] == 'X');
+  const std::string_view digits = hexadecimal ? text.substr(2) : text;
+  if (digits.empty()) {
+    throw UsageError();
+  }
+  u32 value = 0;
+  const auto parsed = std::from_chars(
+      digits.data(), digits.data() + digits.size(), value,
+      hexadecimal ? 16 : 10);
+  if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size()) {
+    throw UsageError();
+  }
+  return value;
+}
+
+struct SectorRegion {
+  u32 offset;
+  u32 sector_size;
+  u32 sector_count;
+};
+
+SectorRegion sector_region(const DiskImage& disk, bool pc98_image) {
+  // 各形式のセクタ長に合わせ、読み出し可能なセクタ数を求める。
+  constexpr u32 NHD_SECTOR_SIZE = 512;
+  if (pc98_image) {
+    const u32 offset = pc98_data_offset(disk);
+    const u32 data_size = static_cast<u32>(disk.size()) - offset;
+    return {offset, NHD_SECTOR_SIZE, data_size / NHD_SECTOR_SIZE};
+  }
+  if (disk.size() == layout::IMAGE_SIZE) {
+    return {0, layout::SECTOR_SIZE, layout::SECTOR_COUNT};
+  }
+  if (disk.size() % layout::HDD_RECORD_SIZE != 0) {
+    throw Error("invalid HDD image size");
+  }
+  return {0, layout::HDD_RECORD_SIZE,
+          static_cast<u32>(disk.size() / layout::HDD_RECORD_SIZE)};
 }
 
 }  // namespace
@@ -165,6 +209,8 @@ int run(const std::vector<std::string>& arguments) {
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
     if ((command == "xdf2hdf" && command_args.size() != 1) ||
         (command == "mbr" && command_args.size() != 1) ||
+        (command == "_b_read" &&
+         (command_args.empty() || command_args.size() > 2)) ||
         (command == "format" && !command_args.empty())) {
       throw UsageError();
     }
@@ -175,6 +221,24 @@ int run(const std::vector<std::string>& arguments) {
     const bool x68_image = !pc98_image &&
         (partition.has_value() || has_sasi_signature(disk) || disk.size() >= HDD_DETECT_SIZE);
     const bool hdd_image = pc98_image || x68_image;
+    if (command == "_b_read") {
+      const u32 start = parse_number(command_args[0]);
+      const u32 length =
+          command_args.size() == 2 ? parse_number(command_args[1]) : 1;
+      const SectorRegion region = sector_region(disk, pc98_image);
+      if (start > region.sector_count ||
+          length > region.sector_count - start) {
+        throw Error("sector range out of image");
+      }
+      const u32 byte_count = length * region.sector_size;
+      if (byte_count != 0) {
+        const u32 offset = region.offset + start * region.sector_size;
+        const std::span<const u8> data = disk.bytes(offset, byte_count);
+        std::cout.write(reinterpret_cast<const char*>(data.data()),
+                        static_cast<std::streamsize>(data.size()));
+      }
+      return 0;
+    }
     if (command == "mbr") {
       if (pc98_image) {
         throw Error("mbr does not support PC-98 NHD images");

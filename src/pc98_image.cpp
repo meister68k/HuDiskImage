@@ -26,6 +26,37 @@ constexpr u32 PARTITION_ENTRY_SIZE = 32;
 // NHDヘッダーに格納されたディスクのCHSジオメトリとセクタ長。
 struct Geometry { u32 cylinders; u32 heads; u32 sectors_per_track; u32 sector_size; };
 
+struct NhdLayout {
+  u32 data_offset;
+  Geometry geometry;
+  u32 disk_sectors;
+};
+
+// NHDヘッダーの識別子、ジオメトリ、データ領域サイズを共通して検査する。
+NhdLayout read_nhd_layout(const DiskImage& disk) {
+  constexpr char signature[] = "T98HDDIMAGE.R0";
+  for (u32 i = 0; i < sizeof(signature); ++i)
+    if (disk.byte(i) != static_cast<u8>(signature[i]))
+      throw Error("invalid NHD image signature");
+
+  const u32 data_offset = disk.u32_at(0x110);
+  const Geometry geometry{disk.u32_at(0x114), disk.u16_at(0x118),
+                          disk.u16_at(0x11A), disk.u16_at(0x11C)};
+  if (data_offset < 512 || data_offset > disk.size() || geometry.cylinders == 0 ||
+      geometry.heads == 0 || geometry.sectors_per_track == 0 ||
+      geometry.sector_size != SECTOR_SIZE ||
+      geometry.cylinders > 0xFFFFFFFFu / geometry.heads ||
+      geometry.cylinders * geometry.heads > 0xFFFFFFFFu / geometry.sectors_per_track)
+    throw Error("unsupported NHD geometry or sector size");
+  const u32 disk_sectors =
+      geometry.cylinders * geometry.heads * geometry.sectors_per_track;
+  if (disk_sectors > (disk.size() - data_offset) / SECTOR_SIZE ||
+      data_offset + disk_sectors * SECTOR_SIZE != disk.size())
+    throw Error("NHD data size does not match geometry");
+
+  return {data_offset, geometry, disk_sectors};
+}
+
 // セクタ番号を0始まりとして、CHSをディスクデータ領域内のLBAへ変換する。
 u32 chs_lba(const DiskImage& disk, u32 offset, const Geometry& geometry) {
   const u32 sector = disk.byte(offset);
@@ -44,26 +75,17 @@ bool empty_entry(const DiskImage& disk, u32 offset) {
 
 }  // namespace
 
+u32 pc98_data_offset(const DiskImage& disk) {
+  return read_nhd_layout(disk).data_offset;
+}
+
 VolumeLayout pc98_hdd_volume(DiskImage& disk, u32 partition_number) {
   if (partition_number == 0 || partition_number > PARTITION_COUNT)
     throw Error("partition number must be in the range 1..16");
-  constexpr char signature[] = "T98HDDIMAGE.R0";
-  for (u32 i = 0; i < sizeof(signature); ++i)
-    if (disk.byte(i) != static_cast<u8>(signature[i])) throw Error("invalid NHD image signature");
-
-  // NHDの固定ヘッダ項目はリトルエンディアンで、データ領域はヘッダー直後に始まる。
-  const u32 data_offset = disk.u32_at(0x110);
-  const Geometry geometry{disk.u32_at(0x114), disk.u16_at(0x118),
-                          disk.u16_at(0x11A), disk.u16_at(0x11C)};
-  if (data_offset < 512 || data_offset > disk.size() || geometry.cylinders == 0 ||
-      geometry.heads == 0 || geometry.sectors_per_track == 0 || geometry.sector_size != SECTOR_SIZE ||
-      geometry.cylinders > 0xFFFFFFFFu / geometry.heads ||
-      geometry.cylinders * geometry.heads > 0xFFFFFFFFu / geometry.sectors_per_track)
-    throw Error("unsupported NHD geometry or sector size");
-  const u32 disk_sectors = geometry.cylinders * geometry.heads * geometry.sectors_per_track;
-  if (disk_sectors > (disk.size() - data_offset) / SECTOR_SIZE ||
-      data_offset + disk_sectors * SECTOR_SIZE != disk.size())
-    throw Error("NHD data size does not match geometry");
+  const NhdLayout layout = read_nhd_layout(disk);
+  const u32 data_offset = layout.data_offset;
+  const Geometry& geometry = layout.geometry;
+  const u32 disk_sectors = layout.disk_sectors;
 
   // パーティション表はディスクデータ領域のLBA 1に置かれる。
   const u32 table = data_offset + SECTOR_SIZE;

@@ -262,6 +262,24 @@ def test_sasi_hdd(tmp)
   _out, _err, status = run_image(path, "mbr")
   check("mbr SASI without IPL exits 2") { status.exitstatus == 2 }
 
+  out, _err, status = run_image(path, "_b_read", "0x0")
+  check("_b_read SASI record exits 0") do
+    status.exitstatus == 0 && out.bytesize == 256 &&
+      out.b == ipl_pattern.byteslice(0, 256).b
+  end
+  out, _err, status = run_image(path, "_b_read", "0x4")
+  check("_b_read SASI partition table") do
+    status.exitstatus == 0 && out.b == table_before.b
+  end
+  out, _err, status = run_image(path, "_b_read", "4", "2")
+  check("_b_read SASI multiple records") do
+    status.exitstatus == 0 && out.b == File.binread(path, 512, 1024).b
+  end
+  out, _err, status = run_image(path, "_b_read", "40788")
+  check("_b_read SASI out of range exits 1") do
+    status.exitstatus == 1 && out.empty?
+  end
+
   _out, _err, status = run_image(path, "ls")
   check("unformatted SASI ls exits 1") { status.exitstatus == 1 }
 
@@ -347,6 +365,21 @@ end
 def test_pc98_hdd(tmp)
   path = File.join(tmp, "pc98.nhd")
   make_pc98(path)
+
+  pc98_file = File.binread(path)
+  out, _err, status = run_image(path, "_b_read", "0x0")
+  check("_b_read NHD data sector 0") do
+    status.exitstatus == 0 && out.bytesize == 512 &&
+      out.b == pc98_file.byteslice(512, 512).b
+  end
+  out, _err, status = run_image(path, "_b_read", "0x1")
+  check("_b_read NHD data sector 1") do
+    status.exitstatus == 0 && out.b == pc98_file.byteslice(1024, 512).b
+  end
+  out, _err, status = run_image(path, "_b_read", "1", "0x2")
+  check("_b_read NHD multiple sectors") do
+    status.exitstatus == 0 && out.b == pc98_file.byteslice(1024, 1024).b
+  end
 
   ipl_host = File.join(tmp, "pc98_ipl.bin")
   File.binwrite(ipl_host, sdata(1024, 20))
@@ -457,6 +490,9 @@ def test_pc98_hdd(tmp)
   _out, err, status = run_image(bad, "ls")
   check(".NHD with invalid header exits 1") { status.exitstatus == 1 }
   check(".NHD with invalid header reports signature") { err.include?("NHD image signature") }
+  _out, err, status = run_image(bad, "_b_read", "0")
+  check("_b_read invalid NHD exits 1") { status.exitstatus == 1 }
+  check("_b_read invalid NHD reports signature") { err.include?("NHD image signature") }
 end
 
 def source_xdf(path, root_data, added: false)

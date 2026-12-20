@@ -144,6 +144,50 @@ Dir.mktmpdir("hudisk_generated") do |tmp|
   check("mbr missing IPL exits 1") { st.exitstatus == 1 }
 
   img = blank(tmp)
+  seed = XdfBuilder.new
+  seed.boot_pattern(sdata(4096, 25))
+  seed.write(img)
+  image_data = XdfBuilder.load(img).data
+  before = Digest::SHA256.file(img).hexdigest
+  out, err, st = run(img, "_b_read", "1")
+  check("_b_read XDF sector exits 0") { st.exitstatus == 0 && err.empty? }
+  check("_b_read XDF sector content") do
+    out.b == image_data.byteslice(1024, 1024).b
+  end
+  out, _err, st = run(img, "_b_read", "0x1", "0x2")
+  check("_b_read XDF hex length exits 0") { st.exitstatus == 0 }
+  check("_b_read XDF multiple sectors") do
+    out.b == image_data.byteslice(1024, 2048).b
+  end
+  out, _err, st = run(img, "_b_read", "0x0", "0")
+  check("_b_read XDF zero length exits 0") do
+    st.exitstatus == 0 && out.empty?
+  end
+  out, _err, st = run(img, "_b_read", "1232", "0")
+  check("_b_read XDF zero length at end") do
+    st.exitstatus == 0 && out.empty?
+  end
+  out, _err, st = run(img, "_b_read", "1232")
+  check("_b_read XDF out of range exits 1") do
+    st.exitstatus == 1 && out.empty?
+  end
+  out, _err, st = run(img, "_b_read", "1231", "2")
+  check("_b_read XDF length past end exits 1") do
+    st.exitstatus == 1 && out.empty?
+  end
+  _out, _err, st = run(img, "_b_read", "0x")
+  check("_b_read invalid hex exits 2") { st.exitstatus == 2 }
+  _out, _err, st = run(img, "_b_read", "-1")
+  check("_b_read negative sector exits 2") { st.exitstatus == 2 }
+  _out, _err, st = run(img, "_b_read")
+  check("_b_read without sector exits 2") { st.exitstatus == 2 }
+  _out, _err, st = run(img, "_b_read", "0", "1", "2")
+  check("_b_read extra arguments exit 2") { st.exitstatus == 2 }
+  check("_b_read leaves image unchanged") do
+    Digest::SHA256.file(img).hexdigest == before
+  end
+
+  img = blank(tmp)
   lower = File.join(tmp, "readme.txt")
   File.binwrite(lower, sdata(10, 1))
   _o, _e, st = run_msdos(img, "put", lower)

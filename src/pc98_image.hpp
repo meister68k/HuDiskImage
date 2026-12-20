@@ -17,6 +17,9 @@ namespace hudisk {
 
 class DiskImage;
 
+// NHDヘッダーを検査し、データ領域の開始バイト位置を返す。
+u32 pc98_data_offset(const DiskImage& disk);
+
 // NHD内の指定PC-98パーティションを検査し、FAT16領域の配置を返す。
 VolumeLayout pc98_hdd_volume(DiskImage& disk, u32 partition_number);
 

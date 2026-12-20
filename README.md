@@ -71,6 +71,7 @@ HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 | `format` | `HDD_IMAGE format` | 選択パーティションをFAT16で初期化（内容を消去） |
 | `xdf2hdf` | `HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDへ追加 |
 | `mbr` | `IMAGE mbr IPL_FILE` | 先頭1024バイトへIPLを書き込む（XDF／SASI HDD） |
+| `_b_read` | `IMAGE _b_read START [LENGTH]` | 指定セクタをバイナリで標準出力へ出力（デバッグ用） |
 
 ### オプション
 
@@ -83,6 +84,8 @@ HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 | `--help` | ヘルプを表示。引数なしでも表示 |
 
 `.NHD`拡張子（大文字・小文字は区別しません）のイメージはNHDとして自動判別します。その他のベタイメージは内容と容量からFDまたはX68000 HDDとして判定します。
+
+`_b_read`のセクタ長は、XDFが1024バイト、SASI HDDが256バイト、PC-98 NHDがデータ領域の512バイトです。セクタ番号と長さは0x付き16進数で指定できます。
 
 ### 使用例
 
@@ -105,6 +108,10 @@ HuDiskImage system.hdf format
 # 先頭1024バイトへIPLを書き込む（IPLファイルは1024バイトちょうど）
 HuDiskImage system.hdf mbr ipl.bin
 HuDiskImage system.xdf mbr ipl.bin
+
+# 指定セクタをバイナリで出力（リダイレクト／パイプ）
+HuDiskImage system.hdf _b_read 0x12ef > sector.bin
+HuDiskImage system.xdf _b_read 0 2 | od -Ax -tx1z
 
 # PC-98 NHDイメージを操作
 HuDiskImage system.nhd ls
