@@ -12,7 +12,7 @@ FD は XDF raw イメージ、X68000 HDD は Human68k パーティションテ�
 
 通常モードでは Human68k 固有の18.3形式を扱う。`--msdos` オプションを指定した場合は、ファイル名を8.3形式に制限し、MS-DOS 互換のディレクトリエントリを生成する。
 
-現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr`、`_b_read` の11個とする。
+現在のコマンドは `ls`、`put`、`get`、`cat`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr`、`partipl`、`_b_read` の12個とする。
 
 サブディレクトリを含む pathname を扱う。
 
@@ -71,12 +71,13 @@ MS-DOS モードはファイル名とディレクトリエントリの互換性�
 | `format` | `HuDiskImage [OPTIONS] HDD_IMAGE format` | 選択したHuman68kパーティションをFAT16で初期化する |
 | `xdf2hdf` | `HuDiskImage [OPTIONS] HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDパーティションへ追加する |
 | `mbr` | `HuDiskImage [OPTIONS] IMAGE mbr IPL_FILE` | 先頭1024バイトへIPLを書き込む |
+| `partipl` | `HuDiskImage [OPTIONS] HDD_IMAGE partipl IPL_FILE [--bpb]` | 選択したSASIパーティションの先頭へIPLを書き込む |
 | `_b_read` | `HuDiskImage [OPTIONS] IMAGE _b_read START_SECTOR [LENGTH]` | 指定セクタをバイナリで標準出力へ出力する |
 
 - オプションは IMAGE の前後どちらでも指定できるが、コマンド名より前に指定する。
 - HDD 操作では `--partition N` を省略すると第1パーティションを対象とする。
 - `ls`、`get`、`cat` は読み取り専用で開く。
-- `put`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr` は書き込み可能で開く。
+- `put`、`mkdir`、`rmdir`、`rm`、`format`、`xdf2hdf`、`mbr`、`partipl` は書き込み可能で開く。
 
 ### 2.4 format
 
@@ -129,6 +130,23 @@ HuDiskImage [OPTIONS] IMAGE _b_read START_SECTOR [LENGTH]
 セクタ長はXDFが1024バイト、X68000 SASI HDDが256バイト、PC-98 NHDがデータ領域の512バイトとする。NHDはヘッダーを除外したデータ領域先頭をセクタ0とする。SASI HDDはパーティションテーブルやFATを検査せず、256バイトレコード単位で読み出す。
 
 指定範囲がイメージ外の場合はエラーとし、標準出力には何も出力しない。
+
+### 2.8 partipl
+
+```sh
+HuDiskImage [OPTIONS] HDD_IMAGE partipl IPL_FILE [--bpb]
+```
+
+拡張子 `.HDF`（大文字小文字を区別しない）のX68000 SASI HDDイメージだけを対象とし、選択したパーティションの先頭1024バイトへIPL_FILEの内容を書き込む。`.XDF`とPC-98 NHDは対象外とする。対象パーティションは`--partition N`で指定し、省略時は第1パーティションとする。IPL_FILEは1024バイトちょうどでなければならない。
+
+`--bpb`指定時は、書込み前にIPL内容の次の位置へBPB項目を上書きする。数値はビッグエンディアンとする。
+
+| オフセット | サイズ | 内容 |
+|---|---:|---|
+| `0x1A` | 2 | 選択パーティションの全セクタ数。領域レコード数×256÷1024の切り捨て |
+| `0x1E` | 4 | パーティション開始レコード番号（IPL 2nd stageの物理セクタ番号） |
+
+パーティションテーブルと他のパーティションは変更しない。パーティションが1024バイト未満、未割当、範囲外、全セクタ数が16ビットを超える場合はエラーとする。コマンド全体を一つの書き込み操作として扱い、失敗した場合は変更を保存しない。成功時に一度だけイメージへ保存する。
 
 ## 3. pathname とファイル名
 
@@ -769,6 +787,7 @@ PC-98 のディレクトリエントリは標準 DOS の32バイト形式とし�
 - X68000 SASI HDD イメージは40MB相当 (最大 `0x27930` 個の256バイトレコード) 以下に限る。
 - `xdf2hdf`の入力は標準X68000 2HD XDF、出力先は既存のX68000 SASI HDDまたはPC-98 NHD HDDのFAT16パーティションに限る。新しいHDDイメージやパーティションの作成、フォーマットは行わない。
 - `mbr`の対象はXDFとX68000 SASI HDDに限る。PC-98 NHDは対象外とする。IPL_FILEは1024バイトちょうどでなければならない。
+- `partipl`の対象は拡張子`.HDF`のX68000 SASI HDDに限る。`.XDF`とPC-98 NHDは対象外とする。IPL_FILEは1024バイトちょうどでなければならない。
 - `_b_read`のセクタ長はXDFが1024バイト、X68000 SASI HDDが256バイト、PC-98 NHDがデータ領域の512バイトとする。SASI HDDとNHDではFATやパーティションの内容を検査しない。
 - X68000 HDD では指定された単一パーティション内の Human68k FAT16 のみを扱う。パーティション番号の省略時は第1パーティションとする。
 - PC-98 HDD はNHD形式、512バイトセクタ、FAT16の組み合わせに限る。raw、HDI、THD、VHD、SLH、HDD、HDN形式には対応しない。
@@ -836,6 +855,9 @@ HuDiskImage --partition 1 system.hdf format
 # 先頭1024バイトへIPLを書き込む（XDF／SASI HDD）
 HuDiskImage system.hdf mbr ipl.bin
 HuDiskImage system.xdf mbr ipl.bin
+
+# パーティション先頭へIPLを書き込む（.HDFのみ）
+HuDiskImage --partition 1 system.hdf partipl ipl.bin --bpb
 
 # 指定セクタを標準出力へ出力
 HuDiskImage system.hdf _b_read 0x12ef > sector.bin

@@ -592,10 +592,122 @@ def test_xdf2hdf(tmp)
   check("format rejects XDF") { status.exitstatus == 1 }
 end
 
+def test_partipl(tmp)
+  path = File.join(tmp, "partipl.hdf")
+  make_sasi(path)
+  table_before = File.binread(path, 256, 1024)
+  first_offset = 33 * SASI_RECORD
+  second_offset = 20_033 * SASI_RECORD
+  second_before = File.binread(path, 1024, second_offset)
+
+  ipl = sdata(1024, 30)
+  ipl_host = File.join(tmp, "partipl.bin")
+  File.binwrite(ipl_host, ipl)
+  _out, err, status = run_image(path, "partipl", ipl_host)
+  check("partipl first partition exits 0") { status.exitstatus == 0 && err.empty? }
+  check("partipl first partition content") do
+    File.binread(path, 1024, first_offset) == ipl
+  end
+  check("partipl keeps partition table") do
+    File.binread(path, 256, 1024) == table_before
+  end
+  check("partipl keeps other partition") do
+    File.binread(path, 1024, second_offset) == second_before
+  end
+
+  second_ipl = sdata(1024, 31)
+  second_host = File.join(tmp, "partipl2.bin")
+  File.binwrite(second_host, second_ipl)
+  _out, _err, status = run_partition(path, 2, "partipl", second_host)
+  check("partipl partition 2 exits 0") { status.exitstatus == 0 }
+  check("partipl partition 2 content") do
+    File.binread(path, 1024, second_offset) == second_ipl
+  end
+  check("partipl partition 2 keeps partition 1") do
+    File.binread(path, 1024, first_offset) == ipl
+  end
+
+  bpb_ipl = sdata(1024, 32)
+  bpb_host = File.join(tmp, "partipl_bpb.bin")
+  File.binwrite(bpb_host, bpb_ipl)
+  _out, _err, status = run_image(path, "partipl", bpb_host, "--bpb")
+  check("partipl --bpb exits 0") { status.exitstatus == 0 }
+  raw = File.binread(path, 1024, first_offset)
+  check("partipl --bpb total sectors") do
+    raw.byteslice(0x1A, 2).unpack1("n") == 5000
+  end
+  check("partipl --bpb physical sector") do
+    raw.byteslice(0x1E, 4).unpack1("N") == 33
+  end
+  check("partipl --bpb keeps other IPL bytes") do
+    raw.byteslice(0, 0x1A) == bpb_ipl.byteslice(0, 0x1A) &&
+      raw.byteslice(0x1C, 2) == bpb_ipl.byteslice(0x1C, 2) &&
+      raw.byteslice(0x22, 1024 - 0x22) == bpb_ipl.byteslice(0x22, 1024 - 0x22)
+  end
+
+  second_bpb_ipl = sdata(1024, 33)
+  second_bpb_host = File.join(tmp, "partipl_bpb2.bin")
+  File.binwrite(second_bpb_host, second_bpb_ipl)
+  _out, _err, status = run_partition(path, 2, "partipl", "--bpb",
+                                     second_bpb_host)
+  check("partipl --bpb before IPL exits 0") { status.exitstatus == 0 }
+  second_raw = File.binread(path, 1024, second_offset)
+  check("partipl --bpb partition 2 physical sector") do
+    second_raw.byteslice(0x1A, 2).unpack1("n") == 5000 &&
+      second_raw.byteslice(0x1E, 4).unpack1("N") == 20_033
+  end
+
+  [1023, 1025].each do |size|
+    bad_host = File.join(tmp, "partipl_bad#{size}.bin")
+    File.binwrite(bad_host, sdata(size, 34))
+    before = Digest::SHA256.file(path).hexdigest
+    _out, err, status = run_image(path, "partipl", bad_host)
+    check("partipl rejects #{size}-byte IPL") { status.exitstatus == 1 }
+    check("partipl reports IPL size #{size}") { err.include?("exactly 1024 bytes") }
+    check("partipl size failure leaves image unchanged #{size}") do
+      Digest::SHA256.file(path).hexdigest == before
+    end
+  end
+
+  xdf = File.join(tmp, "partipl.xdf")
+  XdfBuilder.new.write(xdf)
+  before = Digest::SHA256.file(xdf).hexdigest
+  _out, err, status = run_image(xdf, "partipl", ipl_host)
+  check("partipl rejects XDF") { status.exitstatus == 1 }
+  check("partipl XDF rejection message") { err.include?(".HDF") }
+  check("partipl XDF leaves image unchanged") do
+    Digest::SHA256.file(xdf).hexdigest == before
+  end
+
+  nhd = File.join(tmp, "partipl.nhd")
+  make_pc98(nhd)
+  before = Digest::SHA256.file(nhd).hexdigest
+  _out, _err, status = run_image(nhd, "partipl", ipl_host)
+  check("partipl rejects NHD") { status.exitstatus == 1 }
+  check("partipl NHD leaves image unchanged") do
+    Digest::SHA256.file(nhd).hexdigest == before
+  end
+
+  _out, _err, status = run_partition(path, 3, "partipl", ipl_host)
+  check("partipl unallocated partition exits 1") { status.exitstatus == 1 }
+  _out, _err, status = run_partition(path, 16, "partipl", ipl_host)
+  check("partipl partition 16 exits 2") { status.exitstatus == 2 }
+
+  _out, _err, status = run_image(path, "partipl")
+  check("partipl without IPL exits 2") { status.exitstatus == 2 }
+  _out, _err, status = run_image(path, "partipl", ipl_host, "--bpb", "extra")
+  check("partipl extra arguments exit 2") { status.exitstatus == 2 }
+  _out, _err, status = run_image(path, "partipl", "--bpb", "--bpb")
+  check("partipl duplicate --bpb exits 2") { status.exitstatus == 2 }
+  _out, _err, status = run_image(path, "partipl", File.join(tmp, "missing.bin"))
+  check("partipl missing IPL exits 1") { status.exitstatus == 1 }
+end
+
 Dir.mktmpdir("hudisk_hdd") do |tmp|
   test_sasi_hdd(tmp)
   test_pc98_hdd(tmp)
   test_xdf2hdf(tmp)
+  test_partipl(tmp)
 end
 
 puts

@@ -71,6 +71,7 @@ HuDiskImage [OPTIONS] IMAGE [OPTIONS] COMMAND [ARGS...]
 | `format` | `HDD_IMAGE format` | 選択パーティションをFAT16で初期化（内容を消去） |
 | `xdf2hdf` | `HDD_IMAGE xdf2hdf XDF_IMAGE` | XDF内のファイルとディレクトリを既存HDDへ追加 |
 | `mbr` | `IMAGE mbr IPL_FILE` | 先頭1024バイトへIPLを書き込む（XDF／SASI HDD） |
+| `partipl` | `HDD_IMAGE partipl IPL_FILE [--bpb]` | パーティション先頭1024バイトへIPLを書き込む（.HDFのみ） |
 | `_b_read` | `IMAGE _b_read START [LENGTH]` | 指定セクタをバイナリで標準出力へ出力（デバッグ用） |
 
 ### オプション
@@ -109,6 +110,10 @@ HuDiskImage system.hdf format
 HuDiskImage system.hdf mbr ipl.bin
 HuDiskImage system.xdf mbr ipl.bin
 
+# パーティション先頭へIPLを書き込む（.HDFのみ、--bpbで全セクタ数と開始セクタを設定）
+HuDiskImage system.hdf partipl ipl.bin
+HuDiskImage --partition 2 system.hdf partipl ipl.bin --bpb
+
 # 指定セクタをバイナリで出力（リダイレクト／パイプ）
 HuDiskImage system.hdf _b_read 0x12ef > sector.bin
 HuDiskImage system.xdf _b_read 0 2 | od -Ax -tx1z
@@ -133,6 +138,7 @@ Human68kモードでは18.3ファイル名を使用します。`--msdos` また�
 - X68000 HDDとPC-98 HDDでは、それぞれ選択した1つのFAT16パーティションを操作します。
 - FAT32、VFAT長いファイル名、ディスクの修復には対応していません。`format`はX68000 SASI HDDパーティションの初期化に対応します。
 - `mbr`はXDFとX68000 SASI HDDのみに対応し、PC-98 NHDは対象外です。先頭1024バイトを上書きするため、操作前にバックアップを作成してください。
+- `partipl`は`.HDF`のみに対応し、`.XDF`と`.NHD`は対象外です。IPLは1024バイトちょうどで、選択パーティションの先頭1024バイトを上書きします。
 - 同じイメージを複数のプロセスから同時に操作しないでください。
 
 詳細な形式・動作仕様は[HuDiskImage_spec.md](HuDiskImage_spec.md)を参照してください。

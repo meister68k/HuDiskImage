@@ -64,29 +64,38 @@ void print_help() {
             << "  format                    X68000 SASIパーティションをFAT16で初期化（内容消去）\n"
             << "  xdf2hdf XDF_IMAGE         XDF内容を既存HDDへ追加\n"
             << "  mbr IPL_FILE              先頭1024バイトへIPLを書き込む（XDF／SASI HDD）\n"
+            << "  partipl IPL_FILE [--bpb]  パーティション先頭1024バイトへIPLを書き込む（.HDF）\n"
             << "  _b_read START [LENGTH]    指定セクタをバイナリで標準出力へ出力\n\n"
             << "使用例:\n"
             << "  HuDiskImage disk.xdf ls\n"
             << "  HuDiskImage --partition 1 disk.hdf format\n"
             << "  HuDiskImage disk.hdf xdf2hdf floppy.xdf\n"
-            << "  HuDiskImage disk.hdf mbr ipl.bin\n";
+            << "  HuDiskImage disk.hdf mbr ipl.bin\n"
+            << "  HuDiskImage --partition 1 disk.hdf partipl ipl.bin --bpb\n";
 }
 
-bool has_nhd_extension(const std::string& path) {
+bool has_extension(const std::string& path, std::string_view extension) {
   // ディレクトリ名ではなく末尾の拡張子だけをASCII大文字小文字無視で比べる。
   const usize separator = path.find_last_of("/\\");
   const usize dot = path.find_last_of('.');
   if (dot == std::string::npos || (separator != std::string::npos && dot < separator) ||
-      path.size() - dot != 4) {
+      path.size() - dot != extension.size()) {
     return false;
   }
-  constexpr char extension[] = ".NHD";
-  for (usize i = 0; i < 4; ++i) {
+  for (usize i = 0; i < extension.size(); ++i) {
     char value = path[dot + i];
     if (value >= 'a' && value <= 'z') value = static_cast<char>(value - 'a' + 'A');
     if (value != extension[i]) return false;
   }
   return true;
+}
+
+bool has_nhd_extension(const std::string& path) {
+  return has_extension(path, ".NHD");
+}
+
+bool has_hdf_extension(const std::string& path) {
+  return has_extension(path, ".HDF");
 }
 
 bool has_sasi_signature(const DiskImage& disk) {
@@ -97,13 +106,17 @@ bool has_sasi_signature(const DiskImage& disk) {
          disk.byte(offset + 3) == 'K';
 }
 
-void write_ipl(DiskImage& disk, const std::string& path_utf8) {
-  // IPLは先頭1024バイト固定とし、読み込み後に一括して書き戻す。
+Bytes read_ipl(const std::string& path_utf8) {
+  // IPLは1024バイト固定とし、mbrとpartiplで共通に検査する。
   const std::string data = host_fs::read(path_utf8);
   if (data.size() != layout::IPL_SIZE) {
     throw Error("IPL file must be exactly 1024 bytes");
   }
-  const Bytes ipl(data.begin(), data.end());
+  return Bytes(data.begin(), data.end());
+}
+
+void write_ipl(DiskImage& disk, const std::string& path_utf8) {
+  const Bytes ipl = read_ipl(path_utf8);
   disk.transaction([&] { disk.write_bytes(0, std::span<const u8>(ipl)); });
   disk.save();
 }
@@ -209,6 +222,8 @@ int run(const std::vector<std::string>& arguments) {
     const std::vector<std::string> command_args(arguments.begin() + index, arguments.end());
     if ((command == "xdf2hdf" && command_args.size() != 1) ||
         (command == "mbr" && command_args.size() != 1) ||
+        (command == "partipl" &&
+         (command_args.empty() || command_args.size() > 2)) ||
         (command == "_b_read" &&
          (command_args.empty() || command_args.size() > 2)) ||
         (command == "format" && !command_args.empty())) {
@@ -247,6 +262,39 @@ int run(const std::vector<std::string>& arguments) {
         throw Error("mbr requires an XDF or X68000 SASI HDD image");
       }
       write_ipl(disk, command_args.front());
+      return 0;
+    }
+    if (command == "partipl") {
+      if (pc98_image || !has_hdf_extension(image)) {
+        throw Error("partipl requires a .HDF image");
+      }
+      if (!partition) {
+        partition = 1;
+      }
+      if (*partition > layout::HDD_PARTITION_COUNT) {
+        throw UsageError();
+      }
+
+      bool write_bpb = false;
+      std::string ipl_path;
+      for (const std::string& argument : command_args) {
+        if (argument == "--bpb") {
+          if (write_bpb) throw UsageError();
+          write_bpb = true;
+        } else if (ipl_path.empty()) {
+          ipl_path = argument;
+        } else {
+          throw UsageError();
+        }
+      }
+      if (ipl_path.empty()) throw UsageError();
+
+      const Bytes ipl = read_ipl(ipl_path);
+      disk.transaction([&] {
+        write_partition_ipl(disk, *partition, std::span<const u8>(ipl),
+                            write_bpb);
+      });
+      disk.save();
       return 0;
     }
     if (command == "xdf2hdf" && !hdd_image) {

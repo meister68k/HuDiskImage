@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include <span>
+
 #include "layout.hpp"
 
 namespace hudisk {
@@ -22,5 +24,9 @@ VolumeLayout hdd_volume(DiskImage& disk, u32 partition_number);
 
 // 選択されたHuman68kパーティションを空のFAT16ボリュームとして初期化する。
 void format_human68k_partition(DiskImage& disk, u32 partition_number);
+
+// 選択されたパーティションの先頭へ1024バイトのIPLを書き込む。
+void write_partition_ipl(DiskImage& disk, u32 partition_number,
+                         std::span<const u8> ipl, bool write_bpb);
 
 }  // namespace hudisk

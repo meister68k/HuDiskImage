@@ -263,4 +263,33 @@ void format_human68k_partition(DiskImage& disk, u32 partition_number) {
   }
 }
 
+void write_partition_ipl(DiskImage& disk, u32 partition_number,
+                         std::span<const u8> ipl, bool write_bpb) {
+  // パーティション先頭のIPL領域だけを書き換え、必要ならBPB項目も更新する。
+  const Partition selected = validated_partition_region(disk, partition_number);
+  if (ipl.size() != layout::IPL_SIZE) {
+    throw Error("IPL file must be exactly 1024 bytes");
+  }
+  const u32 partition_offset = selected.start_record * layout::HDD_RECORD_SIZE;
+  const u32 partition_bytes = selected.record_count * layout::HDD_RECORD_SIZE;
+  if (partition_bytes < layout::IPL_SIZE) {
+    throw Error("partition is too small for IPL");
+  }
+
+  Bytes data(ipl.begin(), ipl.end());
+  if (write_bpb) {
+    const u32 total_sectors = partition_bytes / layout::SECTOR_SIZE;
+    if (total_sectors > 0xFFFF) {
+      throw Error("partition is too large for BPB");
+    }
+    data[0x1A] = static_cast<u8>(total_sectors >> 8);
+    data[0x1B] = static_cast<u8>(total_sectors & 0xFF);
+    data[0x1E] = static_cast<u8>(selected.start_record >> 24);
+    data[0x1F] = static_cast<u8>((selected.start_record >> 16) & 0xFF);
+    data[0x20] = static_cast<u8>((selected.start_record >> 8) & 0xFF);
+    data[0x21] = static_cast<u8>(selected.start_record & 0xFF);
+  }
+  disk.write_bytes(partition_offset, std::span<const u8>(data));
+}
+
 }  // namespace hudisk
